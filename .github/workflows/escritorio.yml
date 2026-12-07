@@ -31,6 +31,9 @@ jobs:
   build:
     name: ${{ matrix.nombre }}
     runs-on: ${{ matrix.os }}
+    # macOS es opcional: sus runners a veces no llegan a asignarse, y eso no
+    # debe impedir que salgan el Release ni los ejecutables de Windows y Linux.
+    continue-on-error: ${{ matrix.nombre == 'mac' }}
     strategy:
       fail-fast: false
       matrix:
@@ -120,6 +123,8 @@ jobs:
         # existe todavía ningún Release) o creada desde el formulario de
         # GitHub (que ya lo ha creado). Se cubren las dos.
         run: |
+          # Sin `nullglob`, si no hay dmg el patrón se quedaría tal cual y la subida fallaría.
+          shopt -s nullglob
           ARCHIVOS=(artefactos/posturefix-windows/*.exe artefactos/posturefix-linux/*.AppImage artefactos/posturefix-mac/*.dmg)
           if gh release view "$ETIQUETA" >/dev/null 2>&1; then
             gh release edit "$ETIQUETA" --title "PostureFix $ETIQUETA" --notes-file notas.md
