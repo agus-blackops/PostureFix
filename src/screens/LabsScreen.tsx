@@ -10,7 +10,7 @@ import { Appear } from '../components/motion';
 import { GlassSurface } from '../components/Surface';
 import { EXPERIMENTS, FALLBACK_PRICES, annualSavings, type ExperimentKey, type LabsPlan } from '../core/labs';
 import { LIMITS, clamp } from '../core/settings';
-import { ROUTINES, routineDurationMs, type Routine } from '../core/stretches';
+import { orderedRoutines, routineDurationMs, type Routine } from '../core/stretches';
 import { TRIAL_DAYS } from '../core/trial';
 import { MANAGE_SUBSCRIPTION_URL } from '../services/purchases';
 import { continuous, makeStyles, radius, roundedNumbers, spacing, type, useTheme, withAlpha } from '../theme';
@@ -22,6 +22,9 @@ const ICONS: Record<ExperimentKey, { icon: IconName; tone: 'tint' | 'green' | 'y
   labsStretches: { icon: 'stretch', tone: 'yellow' },
 };
 const SHAPES = ['cookie9', 'flower8', 'cookie6'] as const;
+
+/** «1 min», «2 min»: lo que dura, redondeado al minuto más cercano (mínimo 1). */
+const routineMinutes = (routine: Routine) => `${Math.max(1, Math.round(routineDurationMs(routine) / 60_000))} min`;
 
 const useStyles = makeStyles((t) => ({
   banner: { padding: spacing.lg, gap: spacing.md },
@@ -165,14 +168,14 @@ export function LabsScreen({ onStretch }: { onStretch: (routine: Routine) => voi
       {labs.active && settings.labsStretches ? (
         <Appear index={3} style={styles.routines}>
           <Text style={styles.sectionHeader} accessibilityRole="header">
-            Estirar dos minutos
+            Estirar
           </Text>
-          {ROUTINES.map((routine, index) => (
+          {orderedRoutines(settings.activeProfile).map((routine, index) => (
             <Pressable
               key={routine.id}
               onPress={() => onStretch(routine)}
               accessibilityRole="button"
-              accessibilityLabel={`${routine.title}, ${Math.round(routineDurationMs(routine) / 60000)} minutos`}
+              accessibilityLabel={`${routine.title}, ${routineMinutes(routine)}`}
               style={({ pressed }) => pressed && styles.pressed}>
               <GlassSurface material="regular" cornerRadius={radius.large} style={styles.routine}>
                 <View style={[styles.routineShape, { backgroundColor: withAlpha(colors.yellow, 0.16) }]}>
@@ -182,7 +185,7 @@ export function LabsScreen({ onStretch }: { onStretch: (routine: Routine) => voi
                   <Text style={styles.routineTitle}>{routine.title}</Text>
                   <Text style={styles.routineSubtitle}>{routine.subtitle}</Text>
                 </View>
-                <Text style={styles.routineTime}>{Math.round(routineDurationMs(routine) / 60000)} min</Text>
+                <Text style={styles.routineTime}>{routineMinutes(routine)}</Text>
               </GlassSurface>
             </Pressable>
           ))}

@@ -9,9 +9,11 @@ import { Row, Section, SectionTitle } from '../components/lists';
 import { Appear, Pop, useReducedMotion } from '../components/motion';
 import { Card } from '../components/Surface';
 import { formatDuration, formatPercent } from '../core/format';
+import { challengesDone, weeklyChallenges } from '../core/challenges';
 import { PROFILE_NAMES, type ProfileId } from '../core/profiles';
 import { badges, streak, todayProgress, weeklyReport, type WeekDay } from '../core/progress';
 import { compareModes, type SessionRecord } from '../core/sessionLog';
+import type { StretchRecord } from '../core/stretchLog';
 import { MOTION, rnSpring } from '../core/spring';
 import { makeStyles, roundedNumbers, spacing, type, useTheme, withAlpha } from '../theme';
 import { Screen } from './Screen';
@@ -76,7 +78,7 @@ const useStyles = makeStyles((t) => ({
   value: { ...type.subheadline, ...roundedNumbers, color: t.colors.secondaryLabel },
 }));
 
-function StreakCard({ history, goalMinutes }: { history: SessionRecord[]; goalMinutes: number }) {
+function StreakCard({ history, goalMinutes, stretches }: { history: SessionRecord[]; goalMinutes: number; stretches: StretchRecord[] }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const now = Date.now();
@@ -113,7 +115,7 @@ function StreakCard({ history, goalMinutes }: { history: SessionRecord[]; goalMi
         </View>
       </View>
       <View style={styles.badges}>
-        {badges(history, goalMinutes, now).map((badge) => (
+        {badges(history, goalMinutes, now, stretches).map((badge) => (
           <View
             key={badge.id}
             style={[styles.badge, badge.earned && styles.badgeEarned]}
@@ -124,6 +126,36 @@ function StreakCard({ history, goalMinutes }: { history: SessionRecord[]; goalMi
           </View>
         ))}
       </View>
+    </Card>
+  );
+}
+
+function ChallengesCard({ history, goalMinutes, stretches }: { history: SessionRecord[]; goalMinutes: number; stretches: StretchRecord[] }) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  const challenges = weeklyChallenges(history, stretches, goalMinutes, Date.now());
+  const done = challengesDone(challenges);
+  return (
+    <Card style={styles.card}>
+      <SectionTitle
+        icon="star"
+        color={colors.yellow}
+        title="Retos de la semana"
+        trailing={<Text style={styles.value}>{done} de {challenges.length}</Text>}
+      />
+      {challenges.map((challenge) => (
+        <View key={challenge.id} style={styles.resultRow} accessible accessibilityLabel={`${challenge.title}: ${challenge.progress} de ${challenge.target} ${challenge.unit}${challenge.done ? ', hecho' : ''}`}>
+          <View style={styles.resultHeader}>
+            <Text style={styles.resultLabel}>{challenge.title}</Text>
+            <Text style={[styles.value, challenge.done && { color: colors.green }]}>
+              {challenge.done ? 'Hecho' : `${challenge.progress}/${challenge.target}`}
+            </Text>
+          </View>
+          <ProgressBar progress={challenge.progress / challenge.target} color={challenge.done ? colors.green : colors.tint} height={8} />
+          <Text style={styles.hint}>{challenge.description}</Text>
+        </View>
+      ))}
+      <Text style={styles.hint}>Cambian cada lunes. Las rutinas de estiramientos de Labs también cuentan.</Text>
     </Card>
   );
 }
@@ -253,7 +285,7 @@ export function ProgressScreen({ onOpenLabs }: { onOpenLabs: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { monitor, labs } = useApp();
-  const { history, settings } = monitor;
+  const { history, settings, stretchLog } = monitor;
 
   const confirmClear = () =>
     Alert.alert('¿Borrar el historial?', `Se eliminarán las ${history.length} sesiones guardadas. No se puede deshacer.`, [
@@ -267,7 +299,12 @@ export function ProgressScreen({ onOpenLabs }: { onOpenLabs: () => void }) {
         <>
           {settings.labsStreaks ? (
             <Appear index={1}>
-              <StreakCard history={history} goalMinutes={settings.dailyGoalMinutes} />
+              <StreakCard history={history} goalMinutes={settings.dailyGoalMinutes} stretches={stretchLog} />
+            </Appear>
+          ) : null}
+          {settings.labsStreaks ? (
+            <Appear index={2}>
+              <ChallengesCard history={history} goalMinutes={settings.dailyGoalMinutes} stretches={stretchLog} />
             </Appear>
           ) : null}
           {settings.labsWeekly ? (

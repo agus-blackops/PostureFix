@@ -13,6 +13,7 @@ import { MOTION, rnSpring } from '../core/spring';
 import type { Routine } from '../core/stretches';
 import { CalibrationSheet } from '../screens/CalibrationSheet';
 import { LabsScreen } from '../screens/LabsScreen';
+import { LearnSheet } from '../screens/LearnSheet';
 import { ProgressScreen } from '../screens/ProgressScreen';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { StretchSheet } from '../screens/StretchSheet';
@@ -43,6 +44,7 @@ function Shell() {
   const [tab, setTab] = useState<TabKey>('hoy');
   const [calibrating, setCalibrating] = useState(false);
   const [routine, setRoutine] = useState<Routine | null>(null);
+  const [learning, setLearning] = useState(false);
   const { settings, engine } = monitor;
 
   useEffect(() => setUiHaptics(settings.uiHaptics), [settings.uiHaptics]);
@@ -65,7 +67,7 @@ function Shell() {
       {monitor.ready ? (
         <>
           <TabPage active={tab === 'hoy'}>
-            <TodayScreen onCalibrate={openCalibration} onOpenProgress={() => setTab('progreso')} />
+            <TodayScreen onCalibrate={openCalibration} onOpenProgress={() => setTab('progreso')} onOpenLearn={() => setLearning(true)} />
           </TabPage>
           <TabPage active={tab === 'progreso'}>
             <ProgressScreen onOpenLabs={() => setTab('labs')} />
@@ -90,7 +92,9 @@ function Shell() {
         onClose={() => setRoutine(null)}
         voiceEnabled={settings.voiceEnabled}
         vibrationEnabled={settings.vibrationEnabled}
+        onComplete={(done) => monitor.recordStretch(done.id)}
       />
+      <LearnSheet visible={learning} onClose={() => setLearning(false)} />
       <AlertOverlay phase={engine.phase} countsSpoken={engine.countsSpoken} controlMode={settings.controlMode && !settings.fairMode} />
     </View>
   );

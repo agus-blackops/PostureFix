@@ -38,11 +38,14 @@ export function StretchSheet({
   onClose,
   voiceEnabled,
   vibrationEnabled,
+  onComplete,
 }: {
   routine: Routine | null;
   onClose: () => void;
   voiceEnabled: boolean;
   vibrationEnabled: boolean;
+  /** Se llama una vez cada vez que se termina la rutina entera. */
+  onComplete?: (routine: Routine) => void;
 }) {
   const [shown, setShown] = useState<Routine | null>(routine);
   useEffect(() => {
@@ -51,7 +54,16 @@ export function StretchSheet({
 
   return (
     <Sheet visible={routine != null} title={shown ? `Estirar: ${shown.title.toLowerCase()}` : 'Estirar'} onClose={onClose}>
-      {routine ? <Player key={routine.id} routine={routine} voiceEnabled={voiceEnabled} vibrationEnabled={vibrationEnabled} onExit={onClose} /> : null}
+      {routine ? (
+        <Player
+          key={routine.id}
+          routine={routine}
+          voiceEnabled={voiceEnabled}
+          vibrationEnabled={vibrationEnabled}
+          onExit={onClose}
+          onComplete={onComplete}
+        />
+      ) : null}
     </Sheet>
   );
 }
@@ -61,11 +73,13 @@ function Player({
   voiceEnabled,
   vibrationEnabled,
   onExit,
+  onComplete,
 }: {
   routine: Routine;
   voiceEnabled: boolean;
   vibrationEnabled: boolean;
   onExit: () => void;
+  onComplete?: (routine: Routine) => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -103,6 +117,7 @@ function Player({
         spokenRef.current = routine.steps.length;
         speak('Hecho. Buen trabajo.', voiceEnabled);
         void fireHaptic('success', vibrationEnabled);
+        onComplete?.(routine);
       }
       return;
     }
@@ -112,7 +127,7 @@ function Player({
       speak(`${step.title}. ${step.instruction}`, voiceEnabled);
       if (position.index > 0) void fireHaptic('tick', vibrationEnabled);
     }
-  }, [position.done, position.index, routine.steps.length, step, vibrationEnabled, voiceEnabled]);
+  }, [onComplete, position.done, position.index, routine, step, vibrationEnabled, voiceEnabled]);
 
   const jump = (index: number) => {
     elapsedRef.current = stepStartMs(routine, index);

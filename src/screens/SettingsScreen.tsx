@@ -6,7 +6,7 @@ import { DayChips, Segmented, Stepper, Toggle, type SegmentOption } from '../com
 import { Row, RowValue, Section, SectionBlock } from '../components/lists';
 import { Appear } from '../components/motion';
 import type { AlertLevel } from '../core/postureEngine';
-import { PROFILE_IDS, PROFILE_LIMITS, PROFILE_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
+import { PROFILE_HINTS, PROFILE_IDS, PROFILE_LIMITS, PROFILE_NAMES, PROFILE_SHORT_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
 import { FAIR_PRESET } from '../core/fair';
 import { DAY_INITIALS, SCHEDULE_STEP_MIN, describeSchedule, formatClock } from '../core/schedule';
 import { LIMITS, clamp, type Settings, type ThemeMode } from '../core/settings';
@@ -28,7 +28,7 @@ const THEMES: readonly SegmentOption<ThemeMode>[] = [
   { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
 ];
-const PROFILE_OPTIONS = PROFILE_IDS.map((id) => ({ value: id, label: PROFILE_NAMES[id] }));
+const PROFILE_OPTIONS = PROFILE_IDS.map((id) => ({ value: id, label: PROFILE_SHORT_NAMES[id] }));
 
 type ToggleKey =
   | 'easWithHeadphones'
@@ -91,7 +91,7 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
   return (
     <Screen title="Ajustes">
       <Appear index={1}>
-        <Section header="Perfil" footer={running ? 'Para la vigilancia para cambiar de perfil.' : 'Cada perfil guarda su calibración y sus límites.'}>
+        <Section header="Perfil" footer={running ? 'Para la vigilancia para cambiar de perfil.' : `${PROFILE_HINTS[settings.activeProfile]} Cada perfil guarda su calibración y sus límites.`}>
           <SectionBlock>
             <Segmented
               options={PROFILE_OPTIONS}

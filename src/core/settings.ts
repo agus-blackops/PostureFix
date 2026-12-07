@@ -5,7 +5,9 @@ import type { Vector3 } from './orientation';
 import { ALERT_LEVELS, type AlertLevel } from './postureEngine';
 import { DEFAULT_PROFILES, PROFILE_IDS, sanitizeProfiles, type Profile, type ProfileId } from './profiles';
 import { DEFAULT_SCHEDULE, sanitizeSchedule, type Schedule } from './schedule';
+import { sanitizeChecklist } from './learn';
 import { sanitizeHistory, type SessionRecord } from './sessionLog';
+import { sanitizeStretchLog, type StretchRecord } from './stretchLog';
 import { clamp, readBoolean, readChoice, readNumber } from './validate';
 
 /**
@@ -18,6 +20,8 @@ const STORAGE_KEY = 'posturefix.settings.v2';
 const LEGACY_KEY = 'posturefix.settings.v1';
 const HISTORY_KEY = 'posturefix.history.v1';
 const TRIAL_KEY = 'posturefix.trial.v1';
+const STRETCH_KEY = 'posturefix.stretches.v1';
+const CHECKLIST_KEY = 'posturefix.checklist.v1';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
@@ -197,6 +201,41 @@ export async function saveHistory(history: SessionRecord[]): Promise<void> {
     await AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(history));
   } catch {
     // Perder el historial no debe interrumpir una sesión en curso.
+  }
+}
+
+export async function loadStretchLog(): Promise<StretchRecord[]> {
+  try {
+    const raw = await AsyncStorage.getItem(STRETCH_KEY);
+    return sanitizeStretchLog(raw ? JSON.parse(raw) : []);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveStretchLog(log: StretchRecord[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(STRETCH_KEY, JSON.stringify(log));
+  } catch {
+    // Perder el registro de estiramientos no debe interrumpir nada.
+  }
+}
+
+/** Los pasos marcados de la lista de comprobación del puesto (2.2). */
+export async function loadChecklist(): Promise<string[]> {
+  try {
+    const raw = await AsyncStorage.getItem(CHECKLIST_KEY);
+    return sanitizeChecklist(raw ? JSON.parse(raw) : []);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveChecklist(checked: string[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CHECKLIST_KEY, JSON.stringify(checked));
+  } catch {
+    // Se pierde la marca, no la app.
   }
 }
 

@@ -12,10 +12,18 @@ export interface StretchStep {
   seconds: number;
 }
 
+export const ROUTINE_IDS = ['cuello', 'hombros', 'espalda', 'ojos', 'munecas', 'lumbar', 'express', 'pupitre', 'piernas', 'respira'] as const;
+export type RoutineId = (typeof ROUTINE_IDS)[number];
+
+/** Dónde se puede hacer: sentado en la silla, de pie, o sin que nadie se entere. */
+export type RoutineSetting = 'sentado' | 'de-pie' | 'discreta';
+
 export interface Routine {
-  id: 'cuello' | 'hombros' | 'espalda';
+  id: RoutineId;
   title: string;
   subtitle: string;
+  /** Dónde se puede hacer; una rutina puede valer para varios sitios. */
+  where: RoutineSetting[];
   steps: StretchStep[];
 }
 
@@ -26,6 +34,7 @@ export const ROUTINES: Routine[] = [
     id: 'cuello',
     title: 'Cuello',
     subtitle: 'Para cuando llevas rato mirando abajo',
+    where: ['sentado', 'discreta'],
     steps: [
       {
         title: 'Barbilla atrás',
@@ -58,6 +67,7 @@ export const ROUTINES: Routine[] = [
     id: 'hombros',
     title: 'Hombros',
     subtitle: 'Para soltar la tensión de arriba',
+    where: ['sentado', 'de-pie'],
     steps: [
       {
         title: 'Círculos hacia atrás',
@@ -90,6 +100,7 @@ export const ROUTINES: Routine[] = [
     id: 'espalda',
     title: 'Espalda',
     subtitle: 'Para despegarte de la silla',
+    where: ['sentado'],
     steps: [
       {
         title: 'Gato y vaca',
@@ -115,6 +126,227 @@ export const ROUTINES: Routine[] = [
         title: 'Cuelga hacia delante',
         instruction: 'Deja caer el tronco despacio hacia las rodillas con la cabeza suelta. Sube poco a poco.',
         seconds: 20,
+      },
+    ],
+  },
+  {
+    id: 'ojos',
+    title: 'Ojos',
+    subtitle: 'Descansar la vista de la pantalla',
+    where: ['sentado', 'de-pie', 'discreta'],
+    steps: [
+      {
+        title: 'Mira lejos',
+        instruction: 'Aparta la vista de la pantalla y mira algo que esté lejos, a unos seis metros o más. Una ventana sirve.',
+        seconds: 20,
+      },
+      {
+        title: 'Parpadea',
+        instruction: 'Parpadea despacio y completo, diez veces. Con la pantalla se parpadea menos y los ojos se secan.',
+        seconds: 15,
+      },
+      {
+        title: 'Cerca y lejos',
+        instruction: 'Mira tu pulgar a un brazo de distancia y luego algo lejano. Alterna sin prisa.',
+        seconds: 25,
+      },
+      {
+        title: 'Círculos con la mirada',
+        instruction: 'Sin mover la cabeza, dibuja con los ojos un círculo grande hacia la derecha y luego hacia la izquierda.',
+        seconds: 25,
+      },
+      {
+        title: 'Palmas sobre los ojos',
+        instruction: 'Frota las palmas para calentarlas y apóyalas, sin presionar, sobre los ojos cerrados. Respira despacio.',
+        seconds: 25,
+      },
+    ],
+  },
+  {
+    id: 'munecas',
+    title: 'Muñecas y manos',
+    subtitle: 'Para quien teclea o usa el móvil mucho rato',
+    where: ['sentado', 'de-pie', 'discreta'],
+    steps: [
+      {
+        title: 'Círculos de muñeca',
+        instruction: 'Con los brazos delante, dibuja círculos con las muñecas, cinco hacia un lado y cinco hacia el otro.',
+        seconds: 20,
+      },
+      {
+        title: 'Palma hacia abajo',
+        instruction: 'Estira el brazo con la palma hacia abajo y, con la otra mano, tira suave de los dedos hacia ti.',
+        seconds: 20,
+      },
+      {
+        title: 'Palma hacia arriba',
+        instruction: 'Ahora con la palma hacia arriba, tira suave de los dedos hacia abajo. Cambia de brazo a mitad.',
+        seconds: 25,
+      },
+      {
+        title: 'Puño y estrella',
+        instruction: 'Cierra los puños con suavidad y ábrelos estirando los dedos todo lo que puedas. Repite despacio.',
+        seconds: 20,
+      },
+      {
+        title: 'Sacude las manos',
+        instruction: 'Deja caer los brazos y sacude las manos sueltas unos segundos, como si se te hubieran dormido.',
+        seconds: 15,
+      },
+    ],
+  },
+  {
+    id: 'lumbar',
+    title: 'Zona lumbar',
+    subtitle: 'Para la parte baja de la espalda',
+    where: ['sentado'],
+    steps: [
+      {
+        title: 'Pelvis adelante y atrás',
+        instruction: 'Sentado al borde de la silla, balancea la pelvis: arquea un poco la espalda baja y luego redondéala. Muy despacio.',
+        seconds: 25,
+      },
+      {
+        title: 'Rodilla al pecho derecha',
+        instruction: 'Sujeta la rodilla derecha con las manos y acércala al pecho sin encorvar la espalda. Respira.',
+        seconds: 20,
+      },
+      {
+        title: 'Rodilla al pecho izquierda',
+        instruction: 'Cambia de pierna: la rodilla izquierda hacia el pecho.',
+        seconds: 20,
+      },
+      {
+        title: 'Giro suave',
+        instruction: 'Cruza una pierna sobre la otra y gira el tronco hacia el lado de arriba, con la mano en el respaldo. Cambia de lado a mitad.',
+        seconds: 40,
+      },
+      {
+        title: 'Siéntate alto',
+        instruction: 'Apoya los pies en el suelo, apoya la espalda baja en el respaldo y crece hacia arriba. Quédate así.',
+        seconds: 15,
+      },
+    ],
+  },
+  {
+    id: 'express',
+    title: 'Pausa de un minuto',
+    subtitle: 'Cuando solo tienes un momento',
+    where: ['sentado', 'de-pie'],
+    steps: [
+      {
+        title: 'Crece hacia arriba',
+        instruction: 'Entrelaza los dedos y estira los brazos hacia el techo. Respira hondo.',
+        seconds: 15,
+      },
+      {
+        title: 'Hombros atrás',
+        instruction: 'Dibuja tres círculos grandes con los hombros hacia atrás y deja caer los brazos.',
+        seconds: 15,
+      },
+      {
+        title: 'Cuello suelto',
+        instruction: 'Inclina la oreja hacia un hombro y luego hacia el otro, sin subir los hombros.',
+        seconds: 15,
+      },
+      {
+        title: 'Mira lejos',
+        instruction: 'Levanta la vista y mira algo lejano mientras respiras tranquilo.',
+        seconds: 15,
+      },
+    ],
+  },
+  {
+    id: 'pupitre',
+    title: 'En clase, sin que se note',
+    subtitle: 'Movimientos pequeños para hacer en tu sitio',
+    where: ['discreta', 'sentado'],
+    steps: [
+      {
+        title: 'Omóplatos atrás',
+        instruction: 'Sin levantar las manos de la mesa, junta los omóplatos hacia atrás y abajo. Aguanta tres segundos y suelta.',
+        seconds: 20,
+      },
+      {
+        title: 'Hombros arriba y abajo',
+        instruction: 'Sube los hombros hacia las orejas, aguanta un segundo y suéltalos del todo. Repite despacio.',
+        seconds: 20,
+      },
+      {
+        title: 'Muñecas bajo la mesa',
+        instruction: 'Baja las manos y mueve las muñecas en círculos, abre y cierra los dedos.',
+        seconds: 20,
+      },
+      {
+        title: 'Tobillos y piernas',
+        instruction: 'Estira una pierna, dibuja círculos con el tobillo y cambia de pierna. Después apoya los dos pies en el suelo.',
+        seconds: 30,
+      },
+      {
+        title: 'Espalda alta',
+        instruction: 'Respira hondo y, al soltar el aire, siéntate un poco más alto, con las costillas sobre la pelvis.',
+        seconds: 20,
+      },
+    ],
+  },
+  {
+    id: 'piernas',
+    title: 'Piernas y circulación',
+    subtitle: 'Para ponerte de pie después de mucho rato sentado',
+    where: ['de-pie'],
+    steps: [
+      {
+        title: 'Ponte de pie',
+        instruction: 'Levántate despacio, con una mano en la mesa si lo necesitas, y reparte el peso entre los dos pies.',
+        seconds: 15,
+      },
+      {
+        title: 'Talones y puntillas',
+        instruction: 'Sube a las puntillas y baja; luego levanta las puntas de los pies apoyándote en los talones. Repite.',
+        seconds: 25,
+      },
+      {
+        title: 'Gemelo derecho',
+        instruction: 'Da un paso atrás con la pierna derecha, con el talón en el suelo, y nota cómo se estira el gemelo.',
+        seconds: 25,
+      },
+      {
+        title: 'Gemelo izquierdo',
+        instruction: 'Cambia: la pierna izquierda atrás, con el talón en el suelo.',
+        seconds: 25,
+      },
+      {
+        title: 'Marcha en el sitio',
+        instruction: 'Camina sin moverte del sitio levantando las rodillas, con calma, balanceando los brazos.',
+        seconds: 30,
+      },
+    ],
+  },
+  {
+    id: 'respira',
+    title: 'Respirar un minuto',
+    subtitle: 'Bajar la tensión antes de un examen o una charla',
+    where: ['sentado', 'de-pie', 'discreta'],
+    steps: [
+      {
+        title: 'Siéntate cómodo',
+        instruction: 'Apoya los pies, suelta los hombros y pon una mano sobre el abdomen.',
+        seconds: 10,
+      },
+      {
+        title: 'Inspira por la nariz',
+        instruction: 'Respira despacio por la nariz contando hasta cuatro, notando cómo se hincha el abdomen.',
+        seconds: 15,
+      },
+      {
+        title: 'Suelta el aire',
+        instruction: 'Suelta el aire despacio por la boca contando hasta cuatro, o un poco más. Repite el ciclo a tu ritmo.',
+        seconds: 25,
+      },
+      {
+        title: 'Hombros sueltos',
+        instruction: 'Con la última respiración, deja caer los hombros y relaja la mandíbula.',
+        seconds: 10,
       },
     ],
   },
@@ -164,4 +396,35 @@ export function positionAt(routine: Routine, elapsedMs: number): RoutinePosition
 export function stepStartMs(routine: Routine, index: number): number {
   const clamped = Math.min(Math.max(0, index), routine.steps.length);
   return routine.steps.slice(0, clamped).reduce((total, step) => total + step.seconds * 1000, 0);
+}
+
+export function routineById(id: string): Routine | undefined {
+  return ROUTINES.find((routine) => routine.id === id);
+}
+
+/** Las rutinas que valen para un sitio: sentado, de pie o discretas. */
+export function routinesFor(setting: RoutineSetting): Routine[] {
+  return ROUTINES.filter((routine) => routine.where.includes(setting));
+}
+
+/**
+ * Qué rutinas conviene enseñar primero según el perfil de vigilancia: en
+ * clase, las discretas; de pie, las de piernas; el resto, las de espalda y
+ * ojos. Siempre salen todas; solo cambia el orden.
+ */
+const PRIORITY: Record<string, RoutineId[]> = {
+  sentado: ['espalda', 'lumbar', 'cuello', 'ojos'],
+  'de-pie': ['piernas', 'hombros', 'express'],
+  clase: ['pupitre', 'ojos', 'respira'],
+  estudio: ['ojos', 'cuello', 'munecas', 'express'],
+  juegos: ['munecas', 'ojos', 'express', 'piernas'],
+};
+
+export function orderedRoutines(profile: string): Routine[] {
+  const first = PRIORITY[profile] ?? [];
+  const rank = (routine: Routine) => {
+    const index = first.indexOf(routine.id);
+    return index === -1 ? first.length : index;
+  };
+  return [...ROUTINES].sort((a, b) => rank(a) - rank(b) || ROUTINE_IDS.indexOf(a.id) - ROUTINE_IDS.indexOf(b.id));
 }

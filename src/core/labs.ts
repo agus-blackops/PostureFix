@@ -54,6 +54,6 @@ export const EXPERIMENTS: Experiment[] = [
   {
     key: 'labsStretches',
     title: 'Estiramientos guiados',
-    description: 'Rutinas de dos minutos para cuello, hombros y espalda, con voz.',
+    description: 'Diez rutinas de uno a dos minutos (cuello, espalda, ojos, muñecas…), con voz.',
   },
 ];

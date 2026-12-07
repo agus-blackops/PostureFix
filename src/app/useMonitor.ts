@@ -25,13 +25,17 @@ import { REMINDER_MESSAGE, createReminder, reminderStep, DEFAULT_RESET_AFTER_MOV
 import { clearReposition, createReposition, repositionStep, type RepositionState } from '../core/reposition';
 import { isWithinSchedule, nextScheduleChange } from '../core/schedule';
 import { addSession, type SessionRecord } from '../core/sessionLog';
+import { addStretch, type StretchRecord } from '../core/stretchLog';
+import type { RoutineId } from '../core/stretches';
 import {
   DEFAULT_SETTINGS,
   activeProfileOf,
   loadHistory,
   loadSettings,
+  loadStretchLog,
   saveHistory,
   saveSettings,
+  saveStretchLog,
   withProfile,
   type Settings,
 } from '../core/settings';
@@ -87,6 +91,9 @@ export interface Monitor {
   setActiveProfile: (id: ProfileId) => void;
   history: SessionRecord[];
   clearHistory: () => void;
+  /** Rutinas de estiramientos terminadas (2.2), la más reciente primero. */
+  stretchLog: StretchRecord[];
+  recordStretch: (routineId: RoutineId) => void;
   engine: EngineState;
   tilt: Tilt | null;
   running: boolean;
@@ -124,6 +131,8 @@ export function useMonitor(): Monitor {
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [history, setHistory] = useState<SessionRecord[]>([]);
+  const [stretchLog, setStretchLog] = useState<StretchRecord[]>([]);
+  const stretchLogRef = useRef<StretchRecord[]>([]);
   const [engine, setEngine] = useState<EngineState>(createInitialState);
   const [tilt, setTilt] = useState<Tilt | null>(null);
   const [running, setRunning] = useState(false);
@@ -186,11 +195,13 @@ export function useMonitor(): Monitor {
     const audio = new AlertAudio();
     audioRef.current = audio;
     (async () => {
-      const [stored, storedHistory] = await Promise.all([loadSettings(), loadHistory()]);
+      const [stored, storedHistory, storedStretches] = await Promise.all([loadSettings(), loadHistory(), loadStretchLog()]);
       if (cancelled) return;
       settingsRef.current = stored;
       setSettings(stored);
       setHistory(storedHistory);
+      stretchLogRef.current = storedStretches;
+      setStretchLog(storedStretches);
       setReady(true);
       // La primera vez en la 2.0 los ajustes migrados de la 1.x se guardan ya.
       void saveSettings(stored);
@@ -479,6 +490,13 @@ export function useMonitor(): Monitor {
     setEngine(engineRef.current);
   }, []);
 
+  const recordStretch = useCallback((routineId: RoutineId) => {
+    const updated = addStretch(stretchLogRef.current, { routineId, at: Date.now() });
+    stretchLogRef.current = updated;
+    setStretchLog(updated);
+    void saveStretchLog(updated);
+  }, []);
+
   const clearHistory = useCallback(() => {
     historyRef.current = [];
     setHistory([]);
@@ -665,6 +683,8 @@ export function useMonitor(): Monitor {
     setActiveProfile,
     history,
     clearHistory,
+    stretchLog,
+    recordStretch,
     engine,
     tilt,
     running,

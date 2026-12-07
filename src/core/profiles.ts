@@ -1,13 +1,15 @@
 /**
- * Perfiles de la 2.0: sentado, de pie y en clase. Cada uno guarda su propia
- * calibración, porque el móvil queda distinto en el bolsillo sentado que de
- * pie, y sus propios límites: en clase basta con un pitido.
+ * Perfiles: sentado, de pie y en clase (2.0), y estudiando y jugando (2.2).
+ * Cada uno guarda su propia calibración, porque el móvil queda distinto en el
+ * bolsillo sentado que de pie, y sus propios límites: en clase basta con un
+ * pitido. Los perfiles nuevos arrancan con sus valores por defecto al abrir
+ * una versión anterior, sin tocar los que ya estaban calibrados.
  */
 import { sanitizeFrame, type BodyFrame } from './bodyFrame';
 import { ALERT_LEVELS, DEFAULT_ENGINE_CONFIG, type AlertLevel } from './postureEngine';
 import { readBoolean, readChoice, readNumber } from './validate';
 
-export const PROFILE_IDS = ['sentado', 'de-pie', 'clase'] as const;
+export const PROFILE_IDS = ['sentado', 'de-pie', 'clase', 'estudio', 'juegos'] as const;
 export type ProfileId = (typeof PROFILE_IDS)[number];
 
 export interface Profile {
@@ -26,6 +28,26 @@ export const PROFILE_NAMES: Record<ProfileId, string> = {
   sentado: 'Sentado',
   'de-pie': 'De pie',
   clase: 'En clase',
+  estudio: 'Estudiando',
+  juegos: 'Jugando',
+};
+
+/** Nombres cortos para el control segmentado, donde ahora caben cinco. */
+export const PROFILE_SHORT_NAMES: Record<ProfileId, string> = {
+  sentado: 'Sentado',
+  'de-pie': 'De pie',
+  clase: 'Clase',
+  estudio: 'Estudio',
+  juegos: 'Juego',
+};
+
+/** Una línea para decir a quién le sirve cada perfil. */
+export const PROFILE_HINTS: Record<ProfileId, string> = {
+  sentado: 'Escritorio o sofá: el punto de partida.',
+  'de-pie': 'Más margen, porque el móvil se balancea al andar.',
+  clase: 'Solo un pitido discreto, para no molestar.',
+  estudio: 'Sesiones largas de lectura: avisa sin agobiar y con más margen.',
+  juegos: 'Partidas largas: te deja concentrarte y avisa con la cuenta, sin alarma.',
 };
 
 export const PROFILE_LIMITS = {
@@ -50,6 +72,10 @@ export const DEFAULT_PROFILES: Record<ProfileId, Profile> = {
   sentado: base,
   'de-pie': { ...base, thresholdDeg: 20, graceSeconds: 5 },
   clase: { ...base, maxAlertLevel: 'beep' },
+  // Estudiando se inclina uno sobre el libro: algo más de margen y paciencia.
+  estudio: { ...base, thresholdDeg: 22, graceSeconds: 6, maxAlertLevel: 'count' },
+  // Jugando se tensa uno sin darse cuenta: mucho margen y sin alarma.
+  juegos: { ...base, thresholdDeg: 25, graceSeconds: 8, maxAlertLevel: 'count' },
 };
 
 export function sanitizeProfile(raw: unknown, fallback: Profile): Profile {

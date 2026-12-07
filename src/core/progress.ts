@@ -7,6 +7,7 @@
  * 23:50 cuenta para ese día y no para el siguiente. Es puro, como sessionLog.
  */
 import type { SessionRecord } from './sessionLog';
+import type { StretchRecord } from './stretchLog';
 
 export interface DayStats {
   /** Día local en formato AAAA-MM-DD. */
@@ -125,7 +126,18 @@ export function streak(history: SessionRecord[], goalMinutes: number, now: numbe
   return { current, best: Math.max(best, current), todayMet };
 }
 
-export type BadgeId = 'primera' | 'objetivo' | 'racha3' | 'racha7' | 'racha30' | 'limpia';
+export type BadgeId =
+  | 'primera'
+  | 'objetivo'
+  | 'racha3'
+  | 'racha7'
+  | 'racha14'
+  | 'racha30'
+  | 'limpia'
+  | 'horas10'
+  | 'estirador'
+  | 'estirador10'
+  | 'variada';
 
 export interface Badge {
   id: BadgeId;
@@ -136,19 +148,31 @@ export interface Badge {
 
 /** Una sesión limpia: al menos diez minutos con avisos y ni una alerta. */
 const CLEAN_SESSION_MS = 10 * MINUTE_MS;
+const TEN_HOURS_MS = 10 * 60 * MINUTE_MS;
 
-export function badges(history: SessionRecord[], goalMinutes: number, now: number): Badge[] {
+/**
+ * Las insignias. Desde la 2.2 hay también las de estiramientos, que salen del
+ * registro de rutinas hechas; sin él (`[]`) simplemente quedan sin conseguir.
+ */
+export function badges(history: SessionRecord[], goalMinutes: number, now: number, stretches: StretchRecord[] = []): Badge[] {
   const { best } = streak(history, goalMinutes, now);
   const goalMs = Math.max(1, goalMinutes) * MINUTE_MS;
   const anyGoal = [...dailyStats(history).values()].some((day) => day.goodMs >= goalMs);
   const clean = history.some((record) => record.alertsEnabled && record.alerts === 0 && record.durationMs >= CLEAN_SESSION_MS);
+  const totalGoodMs = history.reduce((sum, record) => sum + goodMsOf(record), 0);
+  const distinct = new Set(stretches.map((record) => record.routineId)).size;
   return [
     { id: 'primera', title: 'Primera sesión', description: 'Has vigilado tu postura por primera vez.', earned: history.length > 0 },
     { id: 'objetivo', title: 'Objetivo cumplido', description: 'Un día entero llegando a tu objetivo.', earned: anyGoal },
     { id: 'limpia', title: 'Sesión limpia', description: 'Diez minutos o más sin una sola alerta.', earned: clean },
     { id: 'racha3', title: 'Tres días', description: 'Tres días seguidos cumpliendo el objetivo.', earned: best >= 3 },
     { id: 'racha7', title: 'Una semana', description: 'Siete días seguidos cumpliendo el objetivo.', earned: best >= 7 },
+    { id: 'racha14', title: 'Dos semanas', description: 'Catorce días seguidos cumpliendo el objetivo.', earned: best >= 14 },
     { id: 'racha30', title: 'Un mes', description: 'Treinta días seguidos. Espalda de acero.', earned: best >= 30 },
+    { id: 'horas10', title: 'Diez horas', description: 'Diez horas con buena postura en total.', earned: totalGoodMs >= TEN_HOURS_MS },
+    { id: 'estirador', title: 'A estirar', description: 'Has terminado tu primera rutina de estiramientos.', earned: stretches.length > 0 },
+    { id: 'estirador10', title: 'Flexible', description: 'Diez rutinas de estiramientos terminadas.', earned: stretches.length >= 10 },
+    { id: 'variada', title: 'De todo un poco', description: 'Has probado cinco rutinas distintas.', earned: distinct >= 5 },
   ];
 }
 

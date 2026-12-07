@@ -1,5 +1,6 @@
 import { addDays, badges, dayKey, dailyStats, streak, todayProgress, weeklyReport } from '../progress';
 import type { SessionRecord } from '../sessionLog';
+import type { StretchRecord } from '../stretchLog';
 
 const MIN = 60_000;
 /** Viernes 25 de septiembre de 2026 a las 18:00, hora local. */
@@ -80,5 +81,26 @@ describe('progress', () => {
     expect(report.bestDay).toBeNull();
     expect(report.previousBadRatio).toBeNull();
     expect(report.badRatio).toBe(0);
+  });
+
+  it('las insignias nuevas: dos semanas y diez horas', () => {
+    const fortnight = Array.from({ length: 14 }, (_, day) => session(day, 45));
+    const earned = badges(fortnight, 30, NOW).filter((badge) => badge.earned).map((badge) => badge.id);
+    expect(earned).toEqual(expect.arrayContaining(['racha7', 'racha14', 'horas10']));
+    expect(earned).not.toContain('racha30');
+    expect(badges([session(0, 599)], 30, NOW).find((badge) => badge.id === 'horas10')?.earned).toBe(false);
+    expect(badges([session(0, 600)], 30, NOW).find((badge) => badge.id === 'horas10')?.earned).toBe(true);
+  });
+
+  it('las insignias de estiramientos salen del registro', () => {
+    const stretch = (routineId: StretchRecord['routineId'], at = NOW): StretchRecord => ({ routineId, at });
+    const earned = (log: StretchRecord[]) =>
+      badges([], 30, NOW, log).filter((badge) => badge.earned).map((badge) => badge.id);
+    expect(earned([])).toEqual([]);
+    expect(earned([stretch('ojos')])).toEqual(['estirador']);
+    const ten = Array.from({ length: 10 }, () => stretch('cuello'));
+    expect(earned(ten)).toEqual(['estirador', 'estirador10']);
+    const five = (['cuello', 'ojos', 'munecas', 'lumbar', 'express'] as const).map((id) => stretch(id));
+    expect(earned(five)).toEqual(['estirador', 'variada']);
   });
 });

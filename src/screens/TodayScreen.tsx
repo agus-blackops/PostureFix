@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { useApp } from '../app/AppContext';
 import { Button, ButtonGroup, Segmented } from '../components/controls';
@@ -11,8 +11,9 @@ import { Card } from '../components/Surface';
 import { expressionFor } from '../core/expression';
 import { FAIR_PRESET } from '../core/fair';
 import { formatDegrees, formatDuration } from '../core/format';
+import { lessonOfTheDay } from '../core/learn';
 import { isAlerting, type Phase } from '../core/postureEngine';
-import { PROFILE_IDS, PROFILE_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
+import { PROFILE_HINTS, PROFILE_IDS, PROFILE_NAMES, PROFILE_SHORT_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
 import { todayProgress } from '../core/progress';
 import { DAY_NAMES, formatClock, weekdayIndex } from '../core/schedule';
 import { makeStyles, phaseColor, radius, roundedNumbers, spacing, type, useTheme, withAlpha } from '../theme';
@@ -31,7 +32,7 @@ const PHASE_LABEL: Record<Phase, string> = {
   cooldown: 'Recuperado',
 };
 
-const PROFILE_OPTIONS = PROFILE_IDS.map((id) => ({ value: id, label: PROFILE_NAMES[id] }));
+const PROFILE_OPTIONS = PROFILE_IDS.map((id) => ({ value: id, label: PROFILE_SHORT_NAMES[id] }));
 
 const useStyles = makeStyles((t) => ({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -64,6 +65,12 @@ const useStyles = makeStyles((t) => ({
   goalText: { flex: 1, gap: 2 },
   goalTitle: { ...type.headline, color: t.colors.label },
   goalBody: { ...type.footnote, color: t.colors.secondaryLabel },
+  tip: { gap: spacing.xs },
+  tipKicker: { ...type.caption1, color: t.colors.tintText, fontWeight: '700', letterSpacing: 0.4 },
+  tipTitle: { ...type.headline, color: t.colors.label },
+  tipBody: { ...type.footnote, color: t.colors.secondaryLabel },
+  tipMore: { ...type.subheadline, color: t.colors.tintText, fontWeight: '600', marginTop: spacing.xs },
+  profileHint: { ...type.caption1, color: t.colors.tertiaryLabel, textAlign: 'center', marginTop: spacing.xs },
   fair: { gap: spacing.md },
   fairHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   fairTitle: { ...type.headline, color: t.colors.tintText },
@@ -81,10 +88,19 @@ function whenText(date: Date | null): string {
   return sameDay ? `hoy a las ${clock}` : `el ${DAY_NAMES[weekdayIndex(date)]} a las ${clock}`;
 }
 
-export function TodayScreen({ onCalibrate, onOpenProgress }: { onCalibrate: () => void; onOpenProgress: () => void }) {
+export function TodayScreen({
+  onCalibrate,
+  onOpenProgress,
+  onOpenLearn,
+}: {
+  onCalibrate: () => void;
+  onOpenProgress: () => void;
+  onOpenLearn: () => void;
+}) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { monitor, labs } = useApp();
+  const tip = lessonOfTheDay(Date.now());
   const { settings, profile, engine, tilt, running } = monitor;
   const kind = calibrationKind(profile);
   const calibrated = kind !== 'none';
@@ -133,6 +149,7 @@ export function TodayScreen({ onCalibrate, onOpenProgress }: { onCalibrate: () =
           accessibilityLabel="Perfil"
           disabled={running}
         />
+        <Text style={styles.profileHint}>{PROFILE_HINTS[settings.activeProfile]}</Text>
       </Appear>
 
       {fairMode ? (
@@ -326,6 +343,17 @@ export function TodayScreen({ onCalibrate, onOpenProgress }: { onCalibrate: () =
           </Card>
         </Appear>
       ) : null}
+
+      <Appear index={8}>
+        <Pressable onPress={onOpenLearn} accessibilityRole="button" accessibilityLabel={`Consejo del día: ${tip.title}. Abrir Aprende`}>
+          <Card style={styles.tip}>
+            <Text style={styles.tipKicker}>CONSEJO DEL DÍA</Text>
+            <Text style={styles.tipTitle}>{tip.title}</Text>
+            <Text style={styles.tipBody}>{tip.summary}</Text>
+            <Text style={styles.tipMore}>Aprende más</Text>
+          </Card>
+        </Pressable>
+      </Appear>
 
       <Text style={styles.footer}>
         PostureFix {Constants.expoConfig?.version ?? ''} · Vigila con la app abierta: el sistema apaga los sensores al bloquear el
