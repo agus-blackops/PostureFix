@@ -1,5 +1,45 @@
 # Cambios
 
+## 2.2.0
+
+La actualización grande de contenido, mejoras técnicas y compatibilidad. Lo que se mide y la
+secuencia de la alerta no cambian.
+
+**Contenido**
+
+- **Diez rutinas de estiramientos** (antes tres): se suman ojos (regla 20-20-20), muñecas y manos,
+  zona lumbar, pausa de un minuto, «en clase, sin que se note», piernas y circulación, y respirar
+  un minuto. Salen ordenadas según el perfil activo.
+- **Aprende** (gratis, sin Labs): un consejo del día en Hoy que abre quince lecciones en cuatro
+  categorías (tu puesto, hábitos, móvil y mochila, mitos) y una lista de comprobación del puesto
+  con diez pasos que se guarda en el móvil.
+- **Retos semanales**: tres cada lunes, de una lista que rota; salen del historial y del nuevo
+  registro de estiramientos.
+- **Insignias**: de seis a once (dos semanas, diez horas con buena postura y tres de estiramientos).
+- **Dos perfiles nuevos**: Estudiando y Jugando, con más margen y aviso con cuenta, sin alarma. Los
+  perfiles ya calibrados no se tocan; los nuevos arrancan con sus valores por defecto.
+
+**Compatibilidad**
+
+- **Web instalable y sin conexión** (manifiesto y service worker): se instala desde Chrome, Edge o
+  Safari y, tras la primera visita, abre sin red.
+- **Comprobación del navegador** antes de pedir la cámara: explica con palabras claras qué falta
+  (conexión segura, WebAssembly, navegador interno de otra app) y avisa de navegadores antiguos o
+  sin aceleración gráfica.
+- **App de escritorio para macOS** (dmg para Apple Silicon e Intel, sin firmar: ver el README).
+- `engines` y `.nvmrc` fijan Node 20 o superior.
+
+**Seguridad y mejoras técnicas** (de la auditoría de la 2.1)
+
+- Escritorio: los enlaces externos solo se abren si son `https`; la ventana no navega fuera de
+  `app://`; las rutas de `dist` se comprueban con `path.relative`; la segunda copia solo puede
+  relanzar un ejecutable que se llame PostureFix. La lógica está en `desktop/security.js`, con tests.
+- Web: **Content-Security-Policy** estricta (bloquea además una petición de registro de MediaPipe a
+  Google) y modelo comprobado por **SHA-256** en la compilación y al bajarlo del CDN.
+- CI: permisos mínimos (`contents: read`) en los tres workflows.
+- Prototipo Apoyo Ya: CSP y service worker que solo guarda respuestas correctas.
+- Tests: de 194 a 258, con pruebas nuevas de perfiles (que no tenían) y de la hoja Aprende.
+
 ## 2.1.0
 
 La actualización para la feria: modo feria en el móvil, la versión de portátil

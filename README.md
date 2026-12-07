@@ -15,6 +15,11 @@ núcleo probado, y mide con más precisión: gravedad de la fusión de sensores,
 pasos que sabe distinguir encorvarse de echarse hacia atrás, y perfiles para sentado, de pie y
 en clase. La versión para portátil sólo cambia de número.
 
+La **2.2** es la actualización grande de contenido y compatibilidad: diez rutinas de estiramientos,
+una sección **Aprende** con consejos y la lista de comprobación del puesto, retos semanales,
+más insignias, dos perfiles nuevos (**Estudiando** y **Jugando**), la versión web instalable y
+con modo sin conexión, una app de escritorio para macOS y varios endurecimientos de seguridad.
+
 ## Cómo funciona
 
 ### Detección
@@ -79,7 +84,7 @@ npx expo run:android    # o: npx expo run:ios   (requiere macOS + Xcode)
 ### Comprobaciones
 
 ```bash
-npm test        # máquina de estados, sensores, calibración, horario, prueba gratis y webcam
+npm test        # máquina de estados, sensores, calibración, horario, contenido, webcam y escritorio
 npm run typecheck
 npm run assets  # regenera sonidos e iconos
 ```
@@ -97,13 +102,24 @@ npm run web:dev      # http://localhost:8080
 `npm run web:build` deja la app lista en `web/dist/` para servirla donde quieras. Hace falta
 `localhost` o `https://`, que es lo único que acepta el navegador para dar acceso a la cámara.
 
-### Publicada en internet (2.1)
+### Publicada en internet (2.1) e instalable (2.2)
 
 El workflow **Web** la publica en **https://agus-blackops.github.io/PostureFix/** cada vez que
 algo llega a `main` (o a mano desde la pestaña *Actions*). Para que funcione hace falta, una sola
 vez, **Settings → Pages → Source: «GitHub Actions»**. GitHub Pages solo publica desde la rama
 principal, así que los cambios de un PR salen al fusionarlo. El panel de la feria lleva un QR a
 esa dirección.
+
+Desde la 2.2 es una **aplicación web instalable**: en Chrome o Edge, el icono de instalar de la
+barra de direcciones (o «Instalar aplicación» en el menú); en Safari, Compartir → «Añadir a
+inicio». Tras la primera visita funciona **sin conexión**: el modelo y el WASM se guardan al usarlos.
+Antes de pedir la cámara, la página comprueba que el navegador puede con lo necesario
+(contexto seguro, WebAssembly, WebGL) y, si no, lo explica en lugar de fallar en silencio.
+
+La página lleva una **Content-Security-Policy** estricta: solo ejecuta su propio código y solo
+se conecta a sí misma y, si falta el modelo local, al CDN de Google, donde el modelo se comprueba
+por **SHA-256** antes de usarse (`web/modelHashes.json`). Esa política bloquea además una
+petición de registro que MediaPipe intenta enviar a `odml.pa.googleapis.com`.
 
 ### Qué mide
 
@@ -158,8 +174,8 @@ cosas que el navegador no puede:
 
 Las versiones publicadas están en **[Releases](https://github.com/agus-blackops/PostureFix/releases)**,
 con los ejecutables y el APK de Android adjuntos: no caducan y se descargan sin iniciar sesión.
-Se publican solos al etiquetar una versión (`git tag v2.1.0 && git push origin v2.1.0`): el
-workflow **App de escritorio** sube los de Windows y Linux y el workflow **App de móvil**, el APK.
+Se publican solos al etiquetar una versión (`git tag v2.2.0 && git push origin v2.2.0`): el
+workflow **App de escritorio** sube los de Windows, Linux y macOS y el workflow **App de móvil**, el APK.
 
 Para probar un cambio que aún no es versión, cada ejecución de esos workflows deja los mismos
 archivos como artefactos: pestaña *Actions* → la ejecución más reciente → sección *Artifacts*
@@ -167,14 +183,19 @@ archivos como artefactos: pestaña *Actions* → la ejecución más reciente →
 
 | Archivo | Para qué |
 | --- | --- |
-| `PostureFix-2.1.0.apk` | Android: se descarga en el móvil y se instala |
-| `PostureFix-portable-2.1.0.exe` | Windows sin instalar: se descarga y se abre |
-| `PostureFix-instalador-2.1.0.exe` | Windows con instalador y acceso directo |
-| `PostureFix-2.1.0.AppImage` | Linux |
+| `PostureFix-2.2.0.apk` | Android: se descarga en el móvil y se instala |
+| `PostureFix-portable-2.2.0.exe` | Windows sin instalar: se descarga y se abre |
+| `PostureFix-instalador-2.2.0.exe` | Windows con instalador y acceso directo |
+| `PostureFix-2.2.0.AppImage` | Linux |
+| `PostureFix-mac-arm64-2.2.0.dmg` / `PostureFix-mac-x64-2.2.0.dmg` | macOS (Apple Silicon / Intel) |
+
+En **macOS** la app no va firmada con un certificado de Apple, así que la primera vez el sistema
+dice que no puede verificarla: clic derecho (o Ctrl + clic) sobre PostureFix → **Abrir** → **Abrir**.
+Después pide permiso para la cámara en Ajustes del Sistema → Privacidad y seguridad.
 
 Si al abrir una versión nueva del ejecutable aparece la anterior, es que la anterior seguía abierta
 en la bandeja del sistema: clic derecho en su icono → **Salir**, y vuelve a abrir la nueva. Desde la
-2.1, la propia app pregunta con cuál seguir.
+2.1, la propia app pregunta con cuál seguir (solo si el otro ejecutable se llama PostureFix, desde la 2.2).
 
 **Instalar el APK**: ábrelo desde el móvil y, si Android lo pide, permite instalar apps de
 esa fuente (el navegador o la app de archivos). Está firmado con una clave de pruebas, no
@@ -252,9 +273,10 @@ falta alguno de los dos grupos no inventa una conclusión, lo dice.
 En la app de móvil están en la pestaña **Ajustes** (la 2.0 se organiza en cuatro pestañas:
 Hoy, Progreso, Labs y Ajustes):
 
-- **Perfiles** (2.0): **Sentado**, **De pie** y **En clase**. Cada uno guarda su calibración,
-  su umbral, su margen y hasta dónde avisa, porque el móvil queda distinto en el bolsillo
-  sentado que de pie. Se cambia de perfil desde Hoy o desde Ajustes.
+- **Perfiles**: **Sentado**, **De pie** y **En clase** (2.0), y **Estudiando** y **Jugando** (2.2).
+  Cada uno guarda su calibración, su umbral, su margen y hasta dónde avisa, porque el móvil
+  queda distinto en el bolsillo sentado que de pie. Estudiando y Jugando dan más margen y avisan
+  con la cuenta, sin alarma. Se cambia de perfil desde Hoy o desde Ajustes.
 - **Umbral de agachado** (10°–55°), **margen antes del pitido** (1–20 s) y **no contar
   echarse atrás**, por perfil.
 - **Hasta dónde avisa**: solo el pitido, pitido y cuenta, o la secuencia entera con la
@@ -294,8 +316,18 @@ alertas siguen siendo gratis siempre.
   cumpliéndolo e insignias.
 - **Informe semanal**: los últimos siete días en un gráfico, con el tiempo encorvado, las
   alertas, el mejor día y la comparación con la semana anterior.
-- **Estiramientos guiados**: tres rutinas de unos dos minutos (cuello, hombros y espalda)
-  con temporizador y voz.
+- **Estiramientos guiados**: diez rutinas de uno a dos minutos con temporizador y voz: cuello,
+  hombros, espalda, ojos, muñecas y manos, zona lumbar, pausa de un minuto, «en clase, sin que
+  se note», piernas y respirar un minuto. Salen ordenadas según el perfil activo.
+- **Retos semanales** (2.2): cada lunes salen tres retos nuevos (días con el objetivo cumplido,
+  rutinas hechas, una sesión limpia, minutos con buena postura…), calculados del historial.
+- **Insignias**: once, con las nuevas de dos semanas seguidas, diez horas con buena postura y las
+  de estiramientos (primera rutina, diez rutinas, cinco distintas).
+
+**Aprende** (2.2) no necesita Labs: en **Hoy** hay un consejo del día que abre una hoja con
+lecciones por categorías (tu puesto, hábitos, móvil y mochila, mitos) y una lista de comprobación
+del puesto de estudio o trabajo con diez pasos, que se guarda en el móvil. Es información general,
+no un consejo médico, y lo dice siempre.
 
 Todo sale del historial de sesiones que ya se guardaba para el experimento
 (`src/core/progress.ts` y `src/core/stretches.ts`, puros y con tests). La cuenta de la prueba
@@ -337,8 +369,7 @@ sonidos y los iconos que se versionan en `assets/`:
 
 ## Versiones
 
-`CHANGELOG.md` lleva la cuenta de lo que cambia en cada versión. La actual es la **2.1.0**, la
-que va a la feria.
+`CHANGELOG.md` lleva la cuenta de lo que cambia en cada versión. La actual es la **2.2.0**.
 
 ## Panel para la feria
 
@@ -364,7 +395,7 @@ src/core/calibration.ts      mediana, dispersión y ventana más quieta (con tes
 src/core/orientation.ts      trigonometría de los vectores (con tests)
 src/core/oneEuro.ts          filtro adaptativo «one euro» (con tests)
 src/core/reposition.ts       detecta que han movido el móvil de sitio (con tests)
-src/core/profiles.ts         perfiles sentado, de pie y en clase
+src/core/profiles.ts         perfiles: sentado, de pie, en clase, estudiando y jugando (con tests)
 src/core/schedule.ts         horario de vigilancia (con tests)
 src/core/reminder.ts         recordatorio para levantarse (con tests)
 src/core/trial.ts            prueba gratis de Labs (con tests)
@@ -377,7 +408,10 @@ src/core/expression.ts       urgencia y forma de cada fase, igual en móvil y po
 src/core/format.ts           formatos compartidos: duraciones, porcentajes y grados
 src/core/validate.ts         lectura defensiva de los ajustes guardados
 src/core/progress.ts         Labs: objetivo diario, rachas, insignias e informe semanal (con tests)
-src/core/stretches.ts        Labs: rutinas de estiramientos y su reloj (con tests)
+src/core/stretches.ts        Labs: diez rutinas de estiramientos y su reloj (con tests)
+src/core/stretchLog.ts       registro de rutinas hechas, para insignias y retos (con tests)
+src/core/challenges.ts       retos semanales, que rotan cada lunes (con tests)
+src/core/learn.ts            Aprende: lecciones y lista de comprobación del puesto (con tests)
 src/core/labs.ts             Labs: productos, precios de reserva y experimentos
 src/services/                audio, voz, vibración, notificaciones y compras (RevenueCat)
 modules/headphones/          módulo nativo de detección de auriculares (Kotlin + Swift)
@@ -388,6 +422,10 @@ web/src/expressive.ts        anillo, formas y muelles de la versión de portáti
 web/src/detector.ts          carga de MediaPipe: GPU y, si falla, CPU
 web/src/cameraPlan.ts        qué cámara probar primero (descarta las infrarrojas) y cuáles quedan
 web/src/cameraError.ts       mensajes de ayuda cuando la cámara no abre (con tests)
+web/src/compat.ts            qué puede y qué no puede este navegador, antes de pedir la cámara (con tests)
+web/src/modelIntegrity.ts    comprobación SHA-256 del modelo bajado del CDN (con tests)
+web/src/pwa.ts + web/public/ instalación y modo sin conexión (manifiesto y service worker)
+desktop/security.js          comprobaciones de seguridad del envoltorio de escritorio (con tests)
 web/build.mjs                empaquetado con esbuild
 desktop/main.js              envoltorio de escritorio (Electron)
 docs/panel-feria.html        panel explicativo para el stand
