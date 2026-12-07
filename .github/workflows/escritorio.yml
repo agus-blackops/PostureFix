@@ -24,6 +24,9 @@ on:
     branches: [main]
     tags: ['v*', 'V*']
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: ${{ matrix.nombre }}
@@ -40,6 +43,10 @@ jobs:
             nombre: linux
             artefactos: |
               release/*.AppImage
+          - os: macos-latest
+            nombre: mac
+            artefactos: |
+              release/*.dmg
 
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +66,9 @@ jobs:
 
       - name: Empaquetar
         run: npm run desktop:build
+        env:
+          # Sin certificado de Apple: la app queda sin firmar (ver el README).
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -110,7 +120,7 @@ jobs:
         # existe todavía ningún Release) o creada desde el formulario de
         # GitHub (que ya lo ha creado). Se cubren las dos.
         run: |
-          ARCHIVOS=(artefactos/posturefix-windows/*.exe artefactos/posturefix-linux/*.AppImage)
+          ARCHIVOS=(artefactos/posturefix-windows/*.exe artefactos/posturefix-linux/*.AppImage artefactos/posturefix-mac/*.dmg)
           if gh release view "$ETIQUETA" >/dev/null 2>&1; then
             gh release edit "$ETIQUETA" --title "PostureFix $ETIQUETA" --notes-file notas.md
             gh release upload "$ETIQUETA" "${ARCHIVOS[@]}" --clobber

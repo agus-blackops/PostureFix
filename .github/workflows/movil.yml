@@ -26,6 +26,9 @@ on:
   push:
     tags: ['v*', 'V*']
 
+permissions:
+  contents: read
+
 jobs:
   android:
     name: android

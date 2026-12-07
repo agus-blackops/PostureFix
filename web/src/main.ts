@@ -36,6 +36,8 @@ import { formatDegrees, formatDuration, formatPercent } from '../../src/core/for
 import { SHAPES } from '../../src/core/shapes';
 import { WebAlerts } from './alerts';
 import { cameraErrorHelp } from './cameraError';
+import { assessCompat, detectEnv } from './compat';
+import { registerServiceWorker } from './pwa';
 import { cameraLabel, isInfraredCamera, type CameraInfo } from './cameraPlan';
 import { LoadingIndicator, MorphingShape, WavyRing, installMotionTokens } from './expressive';
 import { createPoseLandmarker, listCameras, markGpuBroken, startCamera, stopCamera, usingCpu, type ModelQuality } from './detector';
@@ -773,6 +775,14 @@ function setStage(title: string, text: string, loading: boolean, settingsUrl: st
 }
 
 async function startDetector(): Promise<boolean> {
+  // Antes de pedir la cámara: ¿puede este navegador con lo que hace falta?
+  const compat = assessCompat(detectEnv());
+  if (compat.blockers.length > 0) {
+    const [problem] = compat.blockers;
+    setStage(problem.title, problem.text, false, null, false);
+    setStatus(`${problem.title}.`);
+    return false;
+  }
   try {
     setStage('Encendiendo la cámara…', 'Si el navegador lo pregunta, dale permiso para usarla.', true);
     setStatus('Pidiendo permiso de cámara…');
@@ -1187,7 +1197,9 @@ function main(): void {
     stopCamera(ui.video);
   });
 
-  setStatus('Pulsa «Calibrar» para encender la cámara y guardar tu postura.');
+  const compat = assessCompat(detectEnv());
+  setStatus(compat.warnings[0] ?? 'Pulsa «Calibrar» para encender la cámara y guardar tu postura.');
+  registerServiceWorker();
 }
 
 main();

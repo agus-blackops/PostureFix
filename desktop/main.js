@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, dialog, nativeImage, net, powerSaveBlocker, protocol, shell } = require('electron');
+const { isOwnUrl, isSafeExternalUrl, resolveInDist, validSecondInstance } = require('./security');
 
 const DIST = path.join(__dirname, '..', 'web', 'dist');
 const ICON = path.join(__dirname, '..', 'assets', 'icon.png');
@@ -48,10 +49,9 @@ if (!app.requestSingleInstanceLock({ version: app.getVersion(), execPath: launch
 function serveDist() {
   protocol.handle('app', async (request) => {
     const { pathname } = new URL(request.url);
-    const relative = pathname === '/' || pathname === '' ? 'index.html' : decodeURIComponent(pathname.slice(1));
-    const filePath = path.join(DIST, relative);
     // Nada fuera de la carpeta de la app.
-    if (!filePath.startsWith(DIST)) {
+    const filePath = resolveInDist(DIST, pathname);
+    if (!filePath) {
       return new Response('No encontrado', { status: 404 });
     }
     return net.fetch(pathToFileURL(filePath).toString());
@@ -87,10 +87,17 @@ function createWindow() {
     }
   });
 
-  // Los enlaces externos se abren en el navegador, no dentro de la app.
+  // Los enlaces externos se abren en el navegador, no dentro de la app, y solo
+  // si son https: ningún `file:` ni esquema raro sale de aquí.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+  // La ventana nunca navega fuera de la propia app (un enlace sin target, por ejemplo).
+  window.webContents.on('will-navigate', (event, url) => {
+    if (isOwnUrl(url)) return;
+    event.preventDefault();
+    if (isSafeExternalUrl(url)) void shell.openExternal(url);
   });
 }
 
@@ -108,14 +115,8 @@ function showWindow() {
 function onSecondInstance(data) {
   showWindow();
   const current = app.getVersion();
-  const other = data && typeof data === 'object' ? data : {};
-  const valid =
-    typeof other.version === 'string' &&
-    /^[0-9][0-9A-Za-z.-]{0,30}$/.test(other.version) &&
-    typeof other.execPath === 'string' &&
-    path.isAbsolute(other.execPath) &&
-    fs.existsSync(other.execPath);
-  if (!valid || other.version === current) return;
+  const other = validSecondInstance(data, fs.existsSync);
+  if (!other || other.version === current) return;
 
   void dialog
     .showMessageBox(window, {
@@ -163,13 +164,13 @@ function start() {
 
   // La cámara sólo se concede a la propia app.
   const allowed = new Set(['media', 'notifications']);
-  const isOwnPage = (url) => url.startsWith('app://');
+  const isOwnPage = (url) => isOwnUrl(url);
   const session = require('electron').session.defaultSession;
   session.setPermissionRequestHandler((contents, permission, callback) => {
     callback(allowed.has(permission) && isOwnPage(contents.getURL()));
   });
   session.setPermissionCheckHandler((_contents, permission, origin) =>
-    allowed.has(permission) && origin.startsWith('app://')
+    allowed.has(permission) && isOwnUrl(origin)
   );
 
   // Evita que el sistema suspenda la app mientras vigila.

@@ -3,6 +3,9 @@
   "version": "2.1.0",
   "main": "index.ts",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
@@ -65,6 +68,7 @@
     },
     "files": [
       "desktop/**/*",
+      "!desktop/__tests__/**",
       "web/dist/**/*",
       "assets/icon.png",
       "package.json",
@@ -97,8 +101,23 @@
     },
     "mac": {
       "icon": "assets/icon.png",
-      "target": "dmg",
-      "category": "public.app-category.healthcare-fitness"
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.healthcare-fitness",
+      "identity": null,
+      "extendInfo": {
+        "NSCameraUsageDescription": "PostureFix usa la cámara para medir tu postura. El vídeo no sale de tu equipo."
+      }
+    },
+    "dmg": {
+      "artifactName": "PostureFix-mac-${arch}-${version}.dmg"
     },
     "linux": {
       "icon": "assets/icon.png",

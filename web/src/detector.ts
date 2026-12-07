@@ -1,4 +1,6 @@
 import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+import modelHashes from '../modelHashes.json';
+import { verifyModel } from './modelIntegrity';
 import {
   betterCamera,
   cameraAttempts,
@@ -23,16 +25,24 @@ const cdnUrl = (quality: ModelQuality) =>
   `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${quality}` +
   `/float16/1/${MODEL_INFO[quality].name}`;
 
-/** Prefiere el modelo servido junto a la app; si no está, tira del CDN. */
-async function resolveModelUrl(quality: ModelQuality): Promise<string> {
+type ModelSource = { modelAssetPath: string } | { modelAssetBuffer: Uint8Array };
+
+/**
+ * Prefiere el modelo servido junto a la app (que la compilación ya verificó);
+ * si no está, lo baja del CDN y comprueba su SHA-256 antes de usarlo.
+ */
+async function resolveModel(quality: ModelQuality): Promise<{ source: ModelSource; local: boolean }> {
   const local = `models/${MODEL_INFO[quality].name}`;
   try {
     const response = await fetch(local, { method: 'HEAD' });
-    if (response.ok) return local;
+    if (response.ok) return { source: { modelAssetPath: local }, local: true };
   } catch {
     // Servido desde otro sitio o sin el modelo copiado: tiramos del CDN.
   }
-  return cdnUrl(quality);
+  const response = await fetch(cdnUrl(quality));
+  if (!response.ok) throw new Error(`No se pudo bajar el modelo (HTTP ${response.status})`);
+  const bytes = await verifyModel(new Uint8Array(await response.arrayBuffer()), modelHashes[quality]);
+  return { source: { modelAssetBuffer: bytes }, local: false };
 }
 
 /**
@@ -75,15 +85,12 @@ export async function createPoseLandmarker(
   quality: ModelQuality = 'full'
 ): Promise<PoseLandmarker> {
   const vision = await FilesetResolver.forVisionTasks('wasm');
-  const modelAssetPath = await resolveModelUrl(quality);
-  log(
-    modelAssetPath.startsWith('models/')
-      ? 'Cargando el modelo…'
-      : `Descargando el modelo (${MODEL_INFO[quality].sizeMB} MB)…`
-  );
+  log(`Cargando el modelo (${MODEL_INFO[quality].sizeMB} MB)…`);
+  const { source, local } = await resolveModel(quality);
+  log(local ? 'Cargando el modelo…' : 'Modelo verificado; preparando el detector…');
 
   const options = (delegate: 'GPU' | 'CPU') => ({
-    baseOptions: { modelAssetPath, delegate },
+    baseOptions: { ...source, delegate },
     runningMode: 'VIDEO' as const,
     // Se piden varias personas para poder quedarnos con la más cercana a la
     // cámara: en un sitio con gente alrededor, la de delante es la que importa.
