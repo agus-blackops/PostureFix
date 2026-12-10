@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>PostureFix NEXT</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family: 'Big Shoulders Display'; font-weight: 800; src: url(fonts/BigShouldersDisplay-800.ttf); }
+  @font-face { font-family: 'Big Shoulders Display'; font-weight: 900; src: url(fonts/BigShouldersDisplay-900.ttf); }
+  @font-face { font-family: 'Inter'; font-weight: 600; src: url(fonts/Inter-600.ttf); }
+  @font-face { font-family: 'Inter'; font-weight: 800; src: url(fonts/Inter-800.ttf); }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: center; }
+  svg { width: 1920px; height: 1080px; display: block; }
+  .disp { font-family: 'Big Shoulders Display', 'Liberation Sans', sans-serif; font-weight: 900; }
+  .sans { font-family: 'Inter', 'Liberation Sans', sans-serif; font-weight: 600; }
+  .sansb { font-family: 'Inter', 'Liberation Sans', sans-serif; font-weight: 800; }
+  text { white-space: pre; }
+</style>
+</head>
+<body>
+<div id="wrap"><svg id="svg" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<script>
+/*
+ * PostureFix NEXT: presentación de anuncios. Versiones (1.0 → 2.2), tráiler y
+ * demostración de PostureFix ORI (concepto) y su fecha de lanzamiento. Como los
+ * tráileres, todo es una función del tiempo, `setT(t)`, que render.mjs dibuja
+ * fotograma a fotograma (TRAILER=next).
+ */
+const W = 1920, H = 1080, DURATION = 102;
+const C = {
+  bg: '#0A0706', orange: '#FF7A29', red: '#FF453A', green: '#30D158', yellow: '#FFD60A', ink: '#FFFFFF',
+  dim: 'rgba(246,236,230,0.66)', dimmer: 'rgba(246,236,230,0.36)', line: '#5B4A44',
+  mag: '#FF3D8B', vio: '#8B5CF6', cyan: '#22D3EE',
+};
+
+// ----------------------------------------------------------------- utilidades
+const NS = 'http://www.w3.org/2000/svg';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const lerp = (a, b, k) => a + (b - a) * k;
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const easeIn = (x) => x * x * x;
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+/** Muelle con un pequeño rebote, de 0 a 1. */
+const spring = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 - Math.exp(-7 * x) * Math.cos(11 * x));
+const noise = (x) => { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); };
+const bump = (t, a, b) => (t < a || t > b ? 0 : Math.sin(Math.PI * seg(t, a, b)));
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function text(parent, str, x, y, size, cls, fill, anchor = 'start', extra = {}) {
+  const e = el('text', { x, y, 'font-size': size, class: cls, fill, 'text-anchor': anchor, ...extra }, parent);
+  e.textContent = str;
+  return e;
+}
+const op = (e, v) => e.setAttribute('opacity', clamp(v).toFixed(3));
+const tf = (e, s) => e.setAttribute('transform', s);
+/** Escala alrededor de un punto. */
+const around = (e, cx, cy, s = 1, r = 0, dx = 0, dy = 0) =>
+  tf(e, `translate(${(cx + dx).toFixed(2)} ${(cy + dy).toFixed(2)}) rotate(${r.toFixed(2)}) scale(${s.toFixed(4)}) translate(${-cx} ${-cy})`);
+/** Aparece subiendo: opacidad y desplazamiento; devuelve el avance 0-1. */
+function reveal(e, t, a, dur = 0.55, dy = 28, dx = 0) {
+  const p = easeOut(seg(t, a, a + dur));
+  op(e, p);
+  tf(e, `translate(${((1 - p) * dx).toFixed(2)} ${((1 - p) * dy).toFixed(2)})`);
+  return p;
+}
+/** Golpe: aparece grande y cae a su sitio con un muelle. */
+function slam(e, t, a, cx, cy, from = 2.2, dur = 0.45) {
+  const k = seg(t, a, a + dur);
+  op(e, seg(t, a, a + 0.06));
+  around(e, cx, cy, lerp(from, 1, spring(k)));
+  return k;
+}
+const sceneAlpha = (t, a, b, f = 0.35) => Math.min(seg(t, a, a + f), 1 - seg(t, b - f, b));
+/** Muestra u oculta una escena (las ocultas no se dibujan: el render va más rápido). */
+function show(g, alpha) {
+  g.setAttribute('display', alpha <= 0.001 ? 'none' : 'inline');
+  op(g, alpha);
+  return alpha > 0.001;
+}
+/** Trazo que se dibuja: `pathLength` = 1 y se descubre de 0 a 1. */
+function stroke(e, k) {
+  e.setAttribute('stroke-dasharray', '1 1');
+  e.setAttribute('stroke-dashoffset', (1 - clamp(k)).toFixed(4));
+}
+
+// ------------------------------------------------------------------- escenario
+const svg = document.getElementById('svg');
+const defs = el('defs', {}, svg);
+function radial(id, color, a = 0.55) {
+  const g = el('radialGradient', { id, cx: '50%', cy: '50%', r: '50%' }, defs);
+  el('stop', { offset: '0%', 'stop-color': color, 'stop-opacity': a }, g);
+  el('stop', { offset: '100%', 'stop-color': color, 'stop-opacity': '0' }, g);
+}
+radial('glowO', C.orange); radial('glowR', C.red, 0.5); radial('glowM', C.mag, 0.5); radial('glowC', C.cyan, 0.45); radial('glowV', C.vio, 0.5);
+const vig = el('radialGradient', { id: 'vig', cx: '50%', cy: '50%', r: '75%' }, defs);
+el('stop', { offset: '55%', 'stop-color': '#000', 'stop-opacity': '0' }, vig);
+el('stop', { offset: '100%', 'stop-color': '#000', 'stop-opacity': '0.7' }, vig);
+// La «aurora» de ORI: naranja de PostureFix → magenta → violeta → cian.
+const aurora = el('linearGradient', { id: 'aurora', x1: '0', y1: '0', x2: '1', y2: '1' }, defs);
+[[0, C.orange], [0.35, C.mag], [0.68, C.vio], [1, C.cyan]].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, aurora));
+const auroraH = el('linearGradient', { id: 'auroraH', x1: '0', y1: '0', x2: '1', y2: '0' }, defs);
+[[0, C.orange], [0.35, C.mag], [0.68, C.vio], [1, C.cyan]].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, auroraH));
+// Pantalla del móvil de la demo: el contenido no se sale del cristal.
+const clip = el('clipPath', { id: 'screen' }, defs);
+const clipRect = el('rect', { x: 374, y: 174, width: 372, height: 772, rx: 46 }, clip);
+
+const stage = el('g', { id: 'stage' }, svg);
+el('rect', { width: W, height: H, fill: C.bg }, stage);
+const glowA = el('ellipse', { cx: 300, cy: 960, rx: 900, ry: 560, fill: 'url(#glowO)' }, stage);
+const glowB = el('ellipse', { cx: 1660, cy: 90, rx: 780, ry: 480, fill: 'url(#glowR)' }, stage);
+const glowM = el('ellipse', { cx: 1500, cy: 900, rx: 900, ry: 600, fill: 'url(#glowM)' }, stage);
+const glowC = el('ellipse', { cx: 360, cy: 120, rx: 860, ry: 520, fill: 'url(#glowC)' }, stage);
+const glowV = el('ellipse', { cx: 960, cy: 560, rx: 1000, ry: 640, fill: 'url(#glowV)' }, stage);
+
+// Partículas de fondo: posiciones fijas que flotan despacio.
+const dust = el('g', {}, stage);
+const DUST = Array.from({ length: 80 }, (_, i) => ({
+  e: el('circle', { r: 1.2 + noise(i * 3.1) * 2.6, fill: '#fff' }, dust),
+  x: noise(i * 1.7) * W, y: noise(i * 2.3) * H, vx: (noise(i * 5.7) - 0.5) * 30, vy: -8 - noise(i * 4.1) * 26, a: 0.15 + noise(i * 6.3) * 0.5,
+}));
+
+const scenes = {};
+for (const id of ['intro', 'agenda', 'versions', 'spot', 'bridge', 'ori', 'demo', 'date', 'outro']) scenes[id] = el('g', { id }, stage);
+
+const wipeG = el('g', {}, svg);
+const wipeA = el('polygon', { fill: C.orange }, wipeG);
+const wipeB = el('polygon', { fill: '#16100D' }, wipeG);
+const flash = el('rect', { width: W, height: H, fill: '#fff', opacity: 0 }, svg);
+el('rect', { width: W, height: H, fill: 'url(#vig)', 'pointer-events': 'none' }, svg);
+const fade = el('rect', { width: W, height: H, fill: '#000', opacity: 0 }, svg);
+
+/** Logo de PostureFix (el de la app): cuadrado oscuro, cabeza y espalda curvada. */
+function logo(parent, size = 120) {
+  const g = el('g', {}, parent);
+  const k = size / 32;
+  el('rect', { x: -16 * k, y: -16 * k, width: 32 * k, height: 32 * k, rx: 8 * k, fill: '#1A120E', stroke: 'rgba(255,122,41,0.45)', 'stroke-width': 1.2 * k }, g);
+  el('circle', { cx: -4 * k, cy: -6 * k, r: 3.4 * k, fill: C.orange }, g);
+  el('path', { d: `M${-4.4 * k} ${-2 * k} C${-6.5 * k} ${2 * k} ${-4 * k} ${5 * k} ${-0.5 * k} ${6.4 * k}`, stroke: C.orange, 'stroke-width': 3 * k, fill: 'none', 'stroke-linecap': 'round' }, g);
+  el('path', { d: `M${-1 * k} ${6.6 * k} H${7 * k}`, stroke: C.orange, 'stroke-width': 3 * k, fill: 'none', 'stroke-linecap': 'round' }, g);
+  return g;
+}
+
+// ================================================================== 0. INTRO
+const I = {};
+{
+  const g = scenes.intro;
+  I.rings = [260, 390, 540].map((r, i) =>
+    el('circle', { cx: 960, cy: 540, r, fill: 'none', stroke: C.orange, 'stroke-width': i === 1 ? 2 : 1.4, 'stroke-dasharray': i === 0 ? '4 14' : i === 1 ? '120 40' : '2 22', opacity: 0 }, g));
+  I.line = el('path', { d: 'M460 540 H1460', stroke: C.orange, 'stroke-width': 4, 'stroke-linecap': 'round', fill: 'none', pathLength: 1 }, g);
+  I.pulse = el('path', { d: 'M460 540 H820 L860 470 L900 610 L940 400 L980 640 L1020 540 H1460', stroke: C.orange, 'stroke-width': 5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', fill: 'none', pathLength: 1 }, g);
+  I.logo = el('g', {}, g);
+  logo(I.logo, 150);
+  I.brand = text(g, 'POSTUREFIX', 960, 500, 44, 'sansb', C.ink, 'middle', { 'letter-spacing': 18 });
+  I.letters = 'NEXT'.split('').map((ch, i) => text(g, ch, 960 + (i - 1.5) * 205, 790, 340, 'disp', i === 3 ? C.orange : C.ink, 'middle'));
+  I.bar = el('rect', { x: 560, y: 826, width: 800, height: 10, rx: 5, fill: C.orange }, g);
+  I.sub = text(g, 'Anuncios  ·  versiones  ·  lo que viene', 960, 900, 40, 'sans', C.dim, 'middle');
+  I.dateBox = el('g', {}, g);
+  el('rect', { x: 820, y: 935, width: 280, height: 54, rx: 27, fill: 'rgba(255,122,41,0.14)', stroke: 'rgba(255,122,41,0.6)', 'stroke-width': 2 }, I.dateBox);
+  text(I.dateBox, 'DICIEMBRE DE 2026', 960, 971, 24, 'sansb', C.orange, 'middle', { 'letter-spacing': 3 });
+}
+function updateIntro(t) {
+  if (!show(scenes.intro, sceneAlpha(t, 0, 7.6, 0.4))) return;
+  I.rings.forEach((r, i) => {
+    op(r, 0.35 * easeOut(seg(t, 0.4 + i * 0.25, 1.6 + i * 0.25)));
+    around(r, 960, 540, lerp(0.6, 1, easeOut(seg(t, 0.3, 2.2))) + 0.04 * Math.sin(t * 1.3 + i), (i % 2 ? -1 : 1) * t * (8 + i * 6));
+  });
+  stroke(I.line, easeInOut(seg(t, 0.2, 1.1)));
+  op(I.line, 1 - seg(t, 1.1, 1.3));
+  stroke(I.pulse, easeOut(seg(t, 1.0, 1.7)));
+  op(I.pulse, 1 - seg(t, 1.9, 2.2));
+  const lp = spring(seg(t, 1.9, 2.6));
+  op(I.logo, seg(t, 1.9, 2.0));
+  const up = easeInOut(seg(t, 2.6, 3.2));
+  tf(I.logo, `translate(960 ${lerp(540, 340, up)}) scale(${lerp(0.2, 1, lp) * lerp(1, 0.78, up)})`);
+  const bp = easeOut(seg(t, 2.9, 3.5));
+  op(I.brand, bp);
+  I.brand.setAttribute('letter-spacing', lerp(60, 18, bp).toFixed(1));
+  I.letters.forEach((e, i) => slam(e, t, 3.3 + i * 0.22, 960 + (i - 1.5) * 205, 700, 2.4, 0.42));
+  const barK = easeOut(seg(t, 4.3, 4.9));
+  I.bar.setAttribute('width', (800 * barK).toFixed(1));
+  I.bar.setAttribute('x', (960 - 400 * barK).toFixed(1));
+  reveal(I.sub, t, 4.7);
+  reveal(I.dateBox, t, 5.1);
+}
+
+// ================================================================= 1. AGENDA
+const A = {};
+{
+  const g = scenes.agenda;
+  A.head = text(g, 'EN ESTA PRESENTACIÓN', 160, 250, 30, 'sansb', C.orange, 'start', { 'letter-spacing': 6 });
+  A.rows = [
+    ['01', 'VERSIONES', 'De la primera alerta a la 2.2'],
+    ['02', 'POSTUREFIX ORI', 'Tráiler y demostración'],
+    ['03', 'FECHA DE LANZAMIENTO', 'Cuándo llega ORI'],
+  ].map(([n, title, sub], i) => {
+    const r = el('g', {}, g);
+    const y = 400 + i * 190;
+    text(r, n, 160, y, 120, 'disp', C.orange);
+    text(r, title, 330, y - 10, 104, 'disp', C.ink);
+    text(r, sub, 334, y + 44, 34, 'sans', C.dim);
+    el('rect', { x: 160, y: y + 76, width: 1600, height: 2, fill: 'rgba(255,255,255,0.12)' }, r);
+    return r;
+  });
+  A.ring = el('circle', { cx: 1620, cy: 300, r: 140, fill: 'none', stroke: C.orange, 'stroke-width': 3, 'stroke-dasharray': '6 12', opacity: 0.5 }, g);
+}
+function updateAgenda(t) {
+  if (!show(scenes.agenda, sceneAlpha(t, 7.3, 12.6, 0.3))) return;
+  reveal(A.head, t, 7.7, 0.5, 0, -40);
+  A.rows.forEach((r, i) => reveal(r, t, 8.0 + i * 0.4, 0.6, 0, -90));
+  around(A.ring, 1620, 300, 1, t * 20);
+}
+
+// =============================================================== 2. VERSIONES
+const V = {};
+const VERSIONS = [
+  ['1.0', 'La primera alerta', 'Móvil con acelerómetro', 'y portátil con webcam.'],
+  ['1.0.1', 'Medir si avisar sirve', 'Sesiones de control', 'para la feria de ciencias.'],
+  ['1.1', 'Un aspecto nuevo', 'Material 3, cristal al estilo', 'de Apple y PostureFix Labs.'],
+  ['2.0', 'Hecha desde cero', 'Cuatro pestañas, más precisión', 'y el APK para Android.'],
+  ['2.1', 'Lista para la feria', 'Modo feria y la versión web', 'con su código QR.'],
+  ['2.2', 'La gran actualización', 'Más contenido, seguridad', 'y compatibilidad.'],
+];
+const V_GAP = 560, V_X0 = 330, V_Y = 620;
+const V_SHIFT = -(V_X0 + (VERSIONS.length - 1) * V_GAP - 1380);
+{
+  const g = scenes.versions;
+  V.head = el('g', {}, g);
+  text(V.head, '01 · VERSIONES', 120, 150, 34, 'sansb', C.orange, 'start', { 'letter-spacing': 5 });
+  text(V.head, 'De la primera alerta a la 2.2', 120, 205, 40, 'sans', C.dim);
+  V.track = el('g', {}, g);
+  V.rail = el('rect', { x: 120, y: V_Y - 2, width: 4000, height: 4, rx: 2, fill: 'rgba(255,255,255,0.14)' }, V.track);
+  V.fill = el('rect', { x: 120, y: V_Y - 3, width: 0, height: 6, rx: 3, fill: C.orange }, V.track);
+  V.nodes = VERSIONS.map(([ver, title, l1, l2], i) => {
+    const x = V_X0 + i * V_GAP;
+    const n = el('g', {}, V.track);
+    const last = i === VERSIONS.length - 1;
+    el('circle', { cx: x, cy: V_Y, r: last ? 70 : 46, fill: 'url(#glowO)' }, n);
+    el('circle', { cx: x, cy: V_Y, r: last ? 18 : 13, fill: last ? C.orange : '#1A120E', stroke: C.orange, 'stroke-width': 4 }, n);
+    text(n, ver, x - 6, V_Y - 60, last ? 190 : 150, 'disp', last ? C.orange : C.ink);
+    text(n, title, x, V_Y + 80, 40, 'sansb', C.ink);
+    text(n, l1, x, V_Y + 128, 30, 'sans', C.dim);
+    text(n, l2, x, V_Y + 168, 30, 'sans', C.dim);
+    return { n, x };
+  });
+}
+function updateVersions(t) {
+  if (!show(scenes.versions, sceneAlpha(t, 12.4, 27.2, 0.3))) return;
+  reveal(V.head, t, 12.7, 0.5, 0, -40);
+  const cam = easeInOut(seg(t, 13.0, 25.8));
+  const shift = V_SHIFT * cam;
+  tf(V.track, `translate(${shift.toFixed(1)} 0)`);
+  V.fill.setAttribute('width', Math.max(0, 1500 - shift - 120 - 300).toFixed(1));
+  V.nodes.forEach(({ n, x }) => {
+    const sx = x + shift;
+    const p = easeOut(clamp((1580 - sx) / 380));
+    op(n, p);
+    tf(n, `translate(0 ${((1 - p) * 40).toFixed(1)})`);
+  });
+  // El último nodo late cuando llega la cámara.
+  const last = V.nodes[V.nodes.length - 1].n;
+  const beat = seg(t, 25.8, 27);
+  if (beat > 0) around(last, V.nodes[V.nodes.length - 1].x, V_Y, 1 + 0.06 * Math.sin(beat * Math.PI * 4) * (1 - beat));
+}
+
+// ============================================================ 3. FOCO EN LA 2.2
+const P = {};
+const CHIPS = [
+  ['10', 'rutinas de estiramientos'], ['15', 'lecciones en Aprende'],
+  ['3', 'retos cada semana'], ['11', 'insignias'],
+  ['5', 'perfiles de vigilancia'], ['WEB', 'instalable y sin conexión'],
+  ['MAC', 'nueva app de escritorio'], ['258', 'pruebas automáticas'],
+];
+{
+  const g = scenes.spot;
+  P.glow = el('ellipse', { cx: 520, cy: 560, rx: 520, ry: 420, fill: 'url(#glowO)' }, g);
+  P.num = text(g, '2.2', 520, 700, 470, 'disp', C.ink, 'middle');
+  P.tag = el('g', {}, g);
+  el('rect', { x: 340, y: 760, width: 360, height: 64, rx: 32, fill: C.orange }, P.tag);
+  text(P.tag, 'NUEVA VERSIÓN', 520, 803, 30, 'sansb', '#1F0C02', 'middle', { 'letter-spacing': 4 });
+  P.chips = CHIPS.map(([big, small], i) => {
+    const col = i % 2, row = Math.floor(i / 2);
+    const x = 1000 + col * 430, y = 230 + row * 150;
+    const c = el('g', {}, g);
+    el('rect', { x, y, width: 400, height: 122, rx: 26, fill: 'rgba(255,255,255,0.05)', stroke: 'rgba(255,122,41,0.45)', 'stroke-width': 2 }, c);
+    const num = text(c, big, x + 30, y + 66, 62, 'disp', C.orange);
+    text(c, small, x + 32, y + 102, 25, 'sans', C.ink);
+    return { c, num, big, cx: x + 200, cy: y + 61 };
+  });
+  P.foot = text(g, 'Android  ·  Windows  ·  Linux  ·  macOS  ·  web', 1430, 860, 32, 'sansb', C.dim, 'middle');
+}
+function updateSpot(t) {
+  if (!show(scenes.spot, sceneAlpha(t, 26.9, 37.6, 0.3))) return;
+  slam(P.num, t, 27.3, 520, 560, 1.8, 0.5);
+  op(P.glow, 0.5 + 0.5 * bump(t, 27.3, 28.4));
+  reveal(P.tag, t, 27.9, 0.5, 30);
+  P.chips.forEach(({ c, num, big, cx, cy }, i) => {
+    const a = 28.5 + i * 0.28;
+    const k = spring(seg(t, a, a + 0.5));
+    op(c, seg(t, a, a + 0.12));
+    around(c, cx, cy, lerp(0.6, 1, k));
+    if (/^\d+$/.test(big)) num.textContent = String(Math.round(Number(big) * easeOut(seg(t, a, a + 0.8))));
+  });
+  reveal(P.foot, t, 31.4);
+}
+
+// ============================================================= 4. Y AHORA…
+const B = {};
+{
+  const g = scenes.bridge;
+  B.a = text(g, '', 960, 470, 70, 'sansb', C.ink, 'middle');
+  B.b = text(g, 'lo siguiente.', 960, 640, 150, 'disp', 'url(#auroraH)', 'middle');
+  B.ring = el('circle', { cx: 960, cy: 560, r: 300, fill: 'none', stroke: 'url(#aurora)', 'stroke-width': 3, opacity: 0 }, g);
+}
+function updateBridge(t) {
+  if (!show(scenes.bridge, sceneAlpha(t, 37.4, 40.6, 0.3))) return;
+  const full = 'Y ahora…';
+  B.a.textContent = full.slice(0, Math.round(full.length * seg(t, 37.8, 38.6)));
+  slam(B.b, t, 39.0, 960, 590, 1.6, 0.45);
+  const r = seg(t, 39.0, 40.4);
+  op(B.ring, (1 - r) * 0.9 * seg(t, 39.0, 39.08));
+  B.ring.setAttribute('r', (200 + 600 * easeOut(r)).toFixed(1));
+}
+
+// ====================================================== 5. TRÁILER DE ORI
+const O = {};
+const ORI_LINES = [
+  [40.8, 'Todo empezó con un pitido.'],
+  [43.6, 'Aprendió a sentir tu espalda.'],
+  [46.4, 'A verte con la cámara.'],
+  [49.2, 'Y a enseñarte a cuidarte.'],
+  [52.0, 'Ahora, da el siguiente paso.'],
+];
+{
+  const g = scenes.ori;
+  O.label = el('g', {}, g);
+  el('rect', { x: 120, y: 120, width: 60, height: 4, fill: 'url(#auroraH)' }, O.label);
+  text(O.label, 'TRÁILER · POSTUREFIX ORI', 196, 133, 26, 'sansb', C.dim, 'start', { 'letter-spacing': 5 });
+  O.lines = ORI_LINES.map(([, s]) => text(g, s, 960, 900, 60, 'sansb', C.ink, 'middle'));
+
+  // a) El pitido: un anillo naranja que late.
+  O.beep = el('g', {}, g);
+  el('circle', { cx: 960, cy: 450, r: 150, fill: 'none', stroke: 'rgba(255,255,255,0.12)', 'stroke-width': 14 }, O.beep);
+  O.beepArc = el('circle', { cx: 960, cy: 450, r: 150, fill: 'none', stroke: C.orange, 'stroke-width': 14, 'stroke-linecap': 'round', pathLength: 1, transform: 'rotate(-90 960 450)' }, O.beep);
+  O.waves = [0, 1, 2].map(() => el('circle', { cx: 960, cy: 450, r: 160, fill: 'none', stroke: C.orange, 'stroke-width': 3 }, O.beep));
+  text(O.beep, '!', 960, 500, 140, 'disp', C.orange, 'middle');
+
+  // b) El móvil que se inclina, con su flecha de gravedad.
+  O.phone = el('g', {}, g);
+  el('rect', { x: 880, y: 300, width: 160, height: 300, rx: 28, fill: '#15100D', stroke: C.ink, 'stroke-width': 5 }, O.phone);
+  el('rect', { x: 935, y: 316, width: 50, height: 8, rx: 4, fill: C.ink }, O.phone);
+  O.grav = el('path', { d: 'M960 380 V520 M935 495 L960 525 L985 495', stroke: C.orange, 'stroke-width': 8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, O.phone);
+
+  // c) La pose que ve la cámara: orejas, hombros y la línea del cuello.
+  O.pose = el('g', {}, g);
+  [[840, 330], [1080, 330], [840, 570], [1080, 570]].forEach(([x, y], i) => {
+    const sx = i % 2 ? -1 : 1, sy = i < 2 ? 1 : -1;
+    el('path', { d: `M${x} ${y + 50 * sy} V${y} H${x + 50 * sx}`, stroke: C.dim, 'stroke-width': 5, fill: 'none' }, O.pose);
+  });
+  O.poseLines = el('path', { stroke: C.cyan, 'stroke-width': 5, fill: 'none', 'stroke-linecap': 'round' }, O.pose);
+  O.posePts = [0, 1, 2, 3, 4].map(() => el('circle', { r: 12, fill: C.cyan }, O.pose));
+
+  // d) Tarjetas de lecciones y estiramientos que se abren en abanico.
+  O.cards = el('g', {}, g);
+  O.cardList = ['Estira el cuello', 'La regla 20-20-20', 'Tu puesto, revisado'].map((s, i) => {
+    const c = el('g', {}, O.cards);
+    el('rect', { x: 820, y: 330, width: 280, height: 210, rx: 26, fill: '#1B1411', stroke: [C.orange, C.green, C.yellow][i], 'stroke-width': 4 }, c);
+    el('circle', { cx: 862, cy: 372, r: 16, fill: [C.orange, C.green, C.yellow][i] }, c);
+    text(c, s, 844, 500, 28, 'sansb', C.ink);
+    return c;
+  });
+
+  // f) El logo de ORI: la espalda curvada se endereza dentro de un anillo aurora.
+  O.logo = el('g', {}, g);
+  O.ring = el('circle', { cx: 960, cy: 400, r: 170, fill: 'none', stroke: 'url(#aurora)', 'stroke-width': 16, 'stroke-linecap': 'round', pathLength: 1, transform: 'rotate(-90 960 400)' }, O.logo);
+  O.head = el('circle', { cx: 960, cy: 320, r: 20, fill: C.ink }, O.logo);
+  O.spine = el('path', { stroke: C.ink, 'stroke-width': 18, 'stroke-linecap': 'round', fill: 'none' }, O.logo);
+  O.orbit = Array.from({ length: 14 }, (_, i) => el('circle', { r: 3 + (i % 3), fill: ['#fff', C.cyan, C.mag][i % 3] }, O.logo));
+  O.brand = text(g, 'POSTUREFIX', 960, 660, 40, 'sansb', C.ink, 'middle', { 'letter-spacing': 20 });
+  O.word = text(g, 'ORI', 960, 860, 230, 'disp', 'url(#auroraH)', 'middle', { 'letter-spacing': 24 });
+  O.tagline = text(g, 'La evolución de PostureFix', 960, 940, 44, 'sans', C.dim, 'middle');
+}
+/** La espalda: de curvada (k = 0) a recta (k = 1). */
+function spinePath(k) {
+  const p = (a, b) => lerp(a, b, k).toFixed(1);
+  return `M${p(956, 960)} 352 C${p(926, 960)} ${p(400, 400)} ${p(948, 960)} ${p(446, 446)} ${p(1000, 960)} ${p(468, 486)}`;
+}
+function updateOri(t) {
+  if (!show(scenes.ori, sceneAlpha(t, 40.5, 62.8, 0.4))) return;
+  reveal(O.label, t, 40.9, 0.5, 0, -30);
+  ORI_LINES.forEach(([a], i) => {
+    const e = O.lines[i];
+    const p = Math.min(easeOut(seg(t, a, a + 0.5)), 1 - seg(t, a + 2.4, a + 2.75));
+    op(e, p);
+    tf(e, `translate(0 ${((1 - easeOut(seg(t, a, a + 0.5))) * 24).toFixed(1)})`);
+  });
+  const vis = (a, b) => Math.min(easeOut(seg(t, a, a + 0.45)), 1 - seg(t, b - 0.35, b));
+  // a) Pitido
+  if (show(O.beep, vis(40.8, 43.6))) {
+    stroke(O.beepArc, 0.35 + 0.45 * easeOut(seg(t, 41, 42.6)));
+    O.waves.forEach((w, i) => {
+      const k = ((t - 41.0 - i * 0.35) % 1.05 + 1.05) % 1.05 / 1.05;
+      w.setAttribute('r', (160 + 140 * k).toFixed(1));
+      op(w, (1 - k) * 0.7 * seg(t, 41, 41.2));
+    });
+    around(O.beep, 960, 450, 1 + 0.05 * bump(t % 1.05, 0, 0.25));
+  }
+  // b) Móvil
+  if (show(O.phone, vis(43.6, 46.4))) {
+    const ang = 28 * Math.sin((t - 43.6) * 1.9);
+    around(O.phone, 960, 450, 1.05, ang);
+    tf(O.grav, `rotate(${(-ang).toFixed(2)} 960 450)`);
+  }
+  // c) Pose
+  if (show(O.pose, vis(46.4, 49.2))) {
+    const lean = Math.sin((t - 46.4) * 2.2) * 22;
+    const pts = [[960 + lean * 1.2, 360], [905 + lean, 410], [1015 + lean, 410], [860, 520], [1060, 520]];
+    pts.forEach(([x, y], i) => { O.posePts[i].setAttribute('cx', x.toFixed(1)); O.posePts[i].setAttribute('cy', y.toFixed(1)); });
+    O.poseLines.setAttribute('d', `M${pts[1][0]} ${pts[1][1]} L${pts[2][0]} ${pts[2][1]} M${pts[3][0]} 520 L${pts[4][0]} 520 M${((pts[1][0] + pts[2][0]) / 2).toFixed(1)} 410 L960 520`);
+  }
+  // d) Tarjetas
+  if (show(O.cards, vis(49.2, 52.0))) {
+    O.cardList.forEach((c, i) => {
+      const k = spring(seg(t, 49.4 + i * 0.18, 50.1 + i * 0.18));
+      around(c, 960, 520, lerp(0.7, 1, k), (i - 1) * 16 * k, (i - 1) * 300 * k, -20 * Math.abs(i - 1) * k);
+      op(c, seg(t, 49.4 + i * 0.18, 49.6 + i * 0.18));
+    });
+  }
+  // e-f) Todo converge y nace el logo de ORI.
+  const born = seg(t, 54.7, 55.3);
+  if (show(O.logo, born)) {
+    stroke(O.ring, easeInOut(seg(t, 54.8, 56.2)));
+    O.spine.setAttribute('d', spinePath(easeInOut(seg(t, 55.6, 56.6))));
+    op(O.head, spring(seg(t, 55.3, 55.9)));
+    O.orbit.forEach((p, i) => {
+      const a = t * (0.5 + (i % 4) * 0.12) + i * 0.45;
+      const r = 210 + 30 * Math.sin(i * 1.7 + t);
+      p.setAttribute('cx', (960 + Math.cos(a) * r).toFixed(1));
+      p.setAttribute('cy', (400 + Math.sin(a) * r * 0.9).toFixed(1));
+      op(p, seg(t, 56.2 + i * 0.05, 56.8 + i * 0.05) * 0.85);
+    });
+    const zoom = 1 + 0.05 * easeInOut(seg(t, 57.5, 62.6));
+    around(O.logo, 960, 400, zoom);
+  }
+  // Los cuatro iconos anteriores giran alrededor y caen al centro (52–54.7).
+  const conv = seg(t, 52.0, 54.7);
+  if (conv > 0 && conv < 1) {
+    [O.beep, O.phone, O.pose, O.cards].forEach((e, i) => {
+      show(e, Math.min(seg(t, 52.0, 52.4), 1 - seg(t, 54.3, 54.7)));
+      const a = i * (Math.PI / 2) + conv * 5;
+      const r = 420 * (1 - easeIn(conv));
+      around(e, 960, 450, 0.42 * (1 - 0.6 * easeIn(conv)), 0, Math.cos(a) * r, Math.sin(a) * r * 0.6);
+    });
+  }
+  const bp = easeOut(seg(t, 56.4, 57.0));
+  op(O.brand, bp);
+  O.brand.setAttribute('letter-spacing', lerp(50, 20, bp).toFixed(1));
+  slam(O.word, t, 56.8, 960, 790, 1.7, 0.5);
+  reveal(O.tagline, t, 57.6);
+}
+
+// ================================================ 6. DEMO DE ORI (CONCEPTO)
+const D = {};
+const DEMO_STEPS = [
+  [63.4, 'Un diseño nuevo, desde cero'],
+  [68.6, 'La misma idea: avisarte a tiempo'],
+  [73.8, 'Tu progreso, de un vistazo'],
+  [79.0, 'Móvil, portátil y web, como hoy'],
+];
+{
+  const g = scenes.demo;
+  D.head = el('g', {}, g);
+  text(D.head, '02 · POSTUREFIX ORI', 1180, 230, 34, 'sansb', C.mag, 'start', { 'letter-spacing': 5 });
+  text(D.head, 'Demostración · concepto de interfaz', 1180, 285, 40, 'sans', C.dim);
+  D.note = text(g, 'Concepto: la versión final puede cambiar.', 960, 1030, 26, 'sans', C.dimmer, 'middle');
+
+  D.device = el('g', {}, g);
+  el('rect', { x: 360, y: 160, width: 400, height: 800, rx: 60, fill: '#0F0C0B', stroke: '#3A302C', 'stroke-width': 6 }, D.device);
+  el('rect', { x: 374, y: 174, width: 372, height: 772, rx: 46, fill: '#0D0B12' }, D.device);
+  D.screen = el('g', { 'clip-path': 'url(#screen)' }, D.device);
+  el('rect', { x: 374, y: 174, width: 372, height: 772, fill: '#0D0B12' }, D.screen);
+  D.screenGlow = el('ellipse', { cx: 560, cy: 470, rx: 300, ry: 300, fill: 'url(#glowV)' }, D.screen);
+  text(D.screen, '9:41', 410, 222, 22, 'sansb', C.ink);
+  D.title = text(D.screen, 'Hoy', 404, 290, 44, 'sansb', C.ink);
+  D.ringBg = el('circle', { cx: 560, cy: 470, r: 120, fill: 'none', stroke: 'rgba(255,255,255,0.1)', 'stroke-width': 20 }, D.screen);
+  D.ring = el('circle', { cx: 560, cy: 470, r: 120, fill: 'none', stroke: 'url(#aurora)', 'stroke-width': 20, 'stroke-linecap': 'round', pathLength: 1, transform: 'rotate(-90 560 470)' }, D.screen);
+  D.deg = text(D.screen, '12°', 560, 500, 92, 'disp', C.ink, 'middle');
+  D.pill = el('g', {}, D.screen);
+  D.pillBg = el('rect', { x: 470, y: 620, width: 180, height: 50, rx: 25, fill: C.green }, D.pill);
+  D.pillText = text(D.pill, 'Bien', 560, 654, 26, 'sansb', '#04210E', 'middle');
+  D.cards = el('g', {}, D.screen);
+  [['Racha', '5 días', C.orange], ['Hoy', '42 min', C.cyan]].forEach(([a, b, c], i) => {
+    const x = 398 + i * 168;
+    el('rect', { x, y: 710, width: 156, height: 120, rx: 22, fill: 'rgba(255,255,255,0.06)' }, D.cards);
+    text(D.cards, a, x + 18, 748, 22, 'sans', C.dim);
+    text(D.cards, b, x + 18, 800, 38, 'disp', c);
+  });
+  D.bars = el('g', {}, D.screen);
+  D.barList = [0.4, 0.65, 0.5, 0.8, 0.7, 0.9, 0.6].map((h, i) => ({
+    e: el('rect', { x: 410 + i * 46, width: 30, rx: 8, fill: 'url(#aurora)' }, D.bars), h,
+  }));
+  D.barsTitle = text(D.bars, 'Tu semana', 404, 560, 34, 'sansb', C.ink);
+  D.alertGlow = el('rect', { x: 374, y: 174, width: 372, height: 772, rx: 46, fill: 'none', stroke: C.orange, 'stroke-width': 10 }, D.screen);
+
+  D.laptop = el('g', {}, g);
+  el('rect', { x: 700, y: 430, width: 420, height: 270, rx: 18, fill: '#0F0C0B', stroke: '#3A302C', 'stroke-width': 5 }, D.laptop);
+  el('rect', { x: 716, y: 446, width: 388, height: 238, rx: 8, fill: '#0D0B12' }, D.laptop);
+  el('path', { d: 'M660 712 H1160 L1136 736 H684 Z', fill: '#2A221F' }, D.laptop);
+  el('circle', { cx: 910, cy: 565, r: 70, fill: 'none', stroke: 'url(#aurora)', 'stroke-width': 12 }, D.laptop);
+  text(D.laptop, '9°', 910, 585, 52, 'disp', C.ink, 'middle');
+  D.web = el('g', {}, g);
+  el('rect', { x: 760, y: 220, width: 300, height: 180, rx: 14, fill: '#0F0C0B', stroke: '#3A302C', 'stroke-width': 4 }, D.web);
+  el('rect', { x: 760, y: 220, width: 300, height: 30, rx: 14, fill: '#221B18' }, D.web);
+  [0, 1, 2].forEach((i) => el('circle', { cx: 782 + i * 18, cy: 235, r: 5, fill: [C.red, C.yellow, C.green][i] }, D.web));
+  el('circle', { cx: 910, cy: 325, r: 44, fill: 'none', stroke: 'url(#aurora)', 'stroke-width': 9 }, D.web);
+
+  D.items = DEMO_STEPS.map(([, s], i) => {
+    const r = el('g', {}, g);
+    const y = 400 + i * 130;
+    r.bar = el('rect', { x: 1180, y: y - 44, width: 6, height: 60, rx: 3, fill: C.mag }, r);
+    text(r, `0${i + 1}`, 1210, y, 40, 'disp', C.mag);
+    text(r, s, 1270, y, 36, 'sansb', C.ink);
+    return r;
+  });
+}
+function updateDemo(t) {
+  if (!show(scenes.demo, sceneAlpha(t, 62.7, 84.0, 0.4))) return;
+  reveal(D.head, t, 63.0, 0.5, 0, -40);
+  reveal(D.note, t, 63.6, 0.5, 10);
+  const enter = spring(seg(t, 63.0, 63.9));
+  const toLeft = easeInOut(seg(t, 79.0, 79.8));
+  around(D.device, 560, 560, lerp(0.85, 1, enter) * lerp(1, 0.86, toLeft), 0, lerp(0, -110, toLeft), (1 - enter) * 120);
+  op(D.device, seg(t, 63.0, 63.3));
+  // Paso activo de la lista de la derecha.
+  const step = DEMO_STEPS.reduce((acc, [a], i) => (t >= a ? i : acc), 0);
+  D.items.forEach((r, i) => {
+    const p = easeOut(seg(t, 63.6 + i * 0.15, 64.1 + i * 0.15));
+    op(r, p * (i === step ? 1 : 0.38));
+    tf(r, `translate(${((1 - p) * 60).toFixed(1)} 0)`);
+    op(r.bar, i === step ? 1 : 0);
+  });
+  // Pantalla 1 · inicio
+  const s2 = seg(t, 68.6, 69.4), back = seg(t, 72.8, 73.6), s3 = seg(t, 73.8, 74.6);
+  stroke(D.ring, lerp(0.15, 0.78, easeOut(seg(t, 63.8, 65.2))));
+  const angle = lerp(12, 31, easeInOut(s2)) - 19 * easeInOut(back);
+  D.deg.textContent = `${Math.round(angle)}°`;
+  const alerting = s2 > 0 && back < 1;
+  D.ring.setAttribute('stroke', alerting && t < 72.8 ? C.orange : 'url(#aurora)');
+  D.pillBg.setAttribute('fill', alerting && t < 72.8 ? C.orange : C.green);
+  D.pillBg.setAttribute('width', alerting && t < 72.8 ? 300 : 180);
+  D.pillBg.setAttribute('x', alerting && t < 72.8 ? 410 : 470);
+  D.pillText.textContent = alerting && t < 72.8 ? 'Endereza la espalda' : 'Bien';
+  D.pillText.setAttribute('fill', alerting && t < 72.8 ? '#1F0C02' : '#04210E');
+  op(D.alertGlow, alerting && t < 72.8 ? 0.35 + 0.45 * Math.abs(Math.sin((t - 68.6) * 5)) : 0);
+  around(D.pill, 560, 645, 1 + (alerting && t < 72.8 ? 0.05 * Math.abs(Math.sin((t - 68.6) * 5)) : 0));
+  // Pantalla 3 · progreso: el anillo sube y aparecen barras.
+  const up = easeInOut(s3) * (1 - easeInOut(seg(t, 79.0, 79.6)));
+  around(D.ringBg, 560, 470, lerp(1, 0.45, up), 0, lerp(0, 110, up), lerp(0, -160, up));
+  around(D.ring, 560, 470, lerp(1, 0.45, up), 0, lerp(0, 110, up), lerp(0, -160, up));
+  D.ring.setAttribute('transform', `${D.ring.getAttribute('transform')} rotate(-90 560 470)`);
+  around(D.deg, 560, 470, lerp(1, 0.45, up), 0, lerp(0, 110, up), lerp(0, -160, up));
+  op(D.pill, 1 - up); op(D.cards, 1 - up);
+  op(D.title, 1);
+  D.title.textContent = up > 0.5 ? 'Progreso' : 'Hoy';
+  op(D.bars, up);
+  D.barList.forEach(({ e, h }, i) => {
+    const k = easeOut(seg(t, 74.4 + i * 0.1, 75.2 + i * 0.1));
+    const hh = 260 * h * k;
+    e.setAttribute('height', hh.toFixed(1));
+    e.setAttribute('y', (900 - hh).toFixed(1));
+  });
+  // Pantalla 4 · otras pantallas.
+  const devs = spring(seg(t, 79.4, 80.3));
+  op(D.laptop, seg(t, 79.4, 79.6)); around(D.laptop, 910, 600, lerp(0.6, 1, devs), 0, 0, (1 - devs) * 60);
+  const webK = spring(seg(t, 79.8, 80.7));
+  op(D.web, seg(t, 79.8, 80.0)); around(D.web, 910, 310, lerp(0.6, 1, webK), 0, 0, (1 - webK) * 60);
+  op(D.screenGlow, 0.5 + 0.3 * Math.sin(t * 1.4));
+}
+
+// ============================================== 7. FECHA DE LANZAMIENTO
+const R = {};
+{
+  const g = scenes.date;
+  R.head = el('g', {}, g);
+  text(R.head, '03 · FECHA DE LANZAMIENTO', 960, 190, 32, 'sansb', C.mag, 'middle', { 'letter-spacing': 6 });
+  R.brand = text(g, 'POSTUREFIX ORI LLEGA EL', 960, 300, 64, 'disp', C.dim, 'middle', { 'letter-spacing': 6 });
+  R.glow = el('ellipse', { cx: 960, cy: 620, rx: 760, ry: 380, fill: 'url(#glowM)' }, g);
+  R.day = text(g, '23', 960, 800, 480, 'disp', C.ink, 'middle');
+  R.month = text(g, 'ENERO', 1060, 620, 190, 'disp', C.ink, 'start');
+  R.year = text(g, '2027', 1060, 800, 190, 'disp', 'url(#auroraH)', 'start');
+  R.line = el('rect', { x: 1040, y: 480, width: 8, height: 340, rx: 4, fill: 'url(#aurora)' }, g);
+  R.full = text(g, '23 de enero de 2027', 960, 930, 46, 'sansb', C.ink, 'middle');
+  R.save = text(g, 'Apúntalo en tu calendario.', 960, 990, 34, 'sans', C.dim, 'middle');
+  // Confeti de la aurora al revelar la fecha.
+  R.bits = Array.from({ length: 36 }, (_, i) => ({
+    e: el('rect', { width: 10, height: 18, rx: 3, fill: [C.orange, C.mag, C.vio, C.cyan][i % 4] }, g),
+    a: noise(i * 9.1) * Math.PI * 2, v: 500 + noise(i * 3.3) * 700, s: noise(i * 7.7) * 720,
+  }));
+}
+function updateDate(t) {
+  if (!show(scenes.date, sceneAlpha(t, 83.8, 96.0, 0.4))) return;
+  reveal(R.head, t, 84.2, 0.5, 20);
+  reveal(R.brand, t, 84.8, 0.6, 30);
+  slam(R.day, t, 85.8, 960, 640, 2.6, 0.5);
+  const slide = easeInOut(seg(t, 86.6, 87.2));
+  tf(R.day, `${R.day.getAttribute('transform') || ''} translate(${(-250 * slide).toFixed(1)} 0)`);
+  op(R.line, seg(t, 87.0, 87.2)); around(R.line, 1044, 650, 1);
+  R.line.setAttribute('height', (340 * easeOut(seg(t, 87.0, 87.4))).toFixed(1));
+  slam(R.month, t, 87.3, 1240, 560, 1.9, 0.42);
+  slam(R.year, t, 87.9, 1240, 740, 1.9, 0.42);
+  op(R.glow, 0.45 + 0.55 * Math.max(bump(t, 85.8, 86.8), bump(t, 87.9, 88.9)));
+  reveal(R.full, t, 88.8);
+  reveal(R.save, t, 89.4);
+  R.bits.forEach(({ e, a, v, s }) => {
+    const k = seg(t, 87.9, 90.4);
+    const d = v * easeOut(k);
+    const x = 960 + Math.cos(a) * d, y = 640 + Math.sin(a) * d * 0.7 + 420 * k * k;
+    op(e, k > 0 ? (1 - k) * 0.95 : 0);
+    tf(e, `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(s * k).toFixed(1)})`);
+  });
+}
+
+// ================================================================= 8. CIERRE
+const E = {};
+{
+  const g = scenes.outro;
+  E.logo = el('g', {}, g);
+  logo(E.logo, 120);
+  E.next = text(g, 'POSTUREFIX NEXT', 960, 600, 150, 'disp', C.ink, 'middle', { 'letter-spacing': 4 });
+  E.thanks = text(g, 'Gracias por ver.', 960, 700, 48, 'sansb', C.ink, 'middle');
+  E.more = text(g, 'Habrá más anuncios muy pronto.', 960, 770, 36, 'sans', C.dim, 'middle');
+}
+function updateOutro(t) {
+  if (!show(scenes.outro, sceneAlpha(t, 95.8, 102.5, 0.5))) return;
+  const lp = spring(seg(t, 96.1, 96.8));
+  op(E.logo, seg(t, 96.1, 96.3));
+  tf(E.logo, `translate(960 360) scale(${lerp(0.3, 1, lp)})`);
+  slam(E.next, t, 96.6, 960, 560, 1.5, 0.5);
+  reveal(E.thanks, t, 97.4);
+  reveal(E.more, t, 97.9);
+}
+
+// --------------------------------------------------------------- transiciones
+const WIPES = [7.4, 12.5, 27.0, 62.75, 83.9];
+function updateWipes(t) {
+  let shown = false;
+  for (const b of WIPES) {
+    const k = seg(t, b - 0.45, b + 0.45);
+    if (k <= 0 || k >= 1) continue;
+    shown = true;
+    const x = lerp(-2600, 2600, easeInOut(k));
+    const poly = (dx, w) => `${x + dx},0 ${x + dx + w},0 ${x + dx + w - 400},${H} ${x + dx - 400},${H}`;
+    wipeA.setAttribute('points', poly(0, 900));
+    wipeB.setAttribute('points', poly(220, 1700));
+  }
+  wipeG.setAttribute('display', shown ? 'inline' : 'none');
+}
+
+// -------------------------------------------------------------------- tiempo
+function setT(t) {
+  t = clamp(t, 0, DURATION);
+  updateIntro(t); updateAgenda(t); updateVersions(t); updateSpot(t); updateBridge(t);
+  updateOri(t); updateDemo(t); updateDate(t); updateOutro(t); updateWipes(t);
+
+  // Fondo: naranja de PostureFix hasta la 2.2; aurora desde el tráiler de ORI.
+  const oriMood = seg(t, 39.0, 41.5) * (1 - seg(t, 95.8, 97.5));
+  const dark = bump(t, 37.4, 40.6);
+  op(glowA, (0.6 - 0.45 * oriMood) * (1 - 0.8 * dark));
+  op(glowB, (0.32 + 0.12 * Math.sin(t * 0.7)) * (1 - oriMood) * (1 - dark));
+  op(glowM, 0.55 * oriMood * (0.8 + 0.2 * Math.sin(t * 0.9)));
+  op(glowC, 0.45 * oriMood * (0.8 + 0.2 * Math.cos(t * 0.8)));
+  op(glowV, 0.35 * oriMood);
+  tf(glowM, `translate(${(Math.sin(t * 0.3) * 120).toFixed(1)} ${(Math.cos(t * 0.25) * 60).toFixed(1)})`);
+  tf(glowC, `translate(${(Math.cos(t * 0.27) * 140).toFixed(1)} ${(Math.sin(t * 0.31) * 70).toFixed(1)})`);
+  DUST.forEach((d) => {
+    const x = ((d.x + d.vx * t) % W + W) % W, y = ((d.y + d.vy * t) % H + H) % H;
+    d.e.setAttribute('cx', x.toFixed(1)); d.e.setAttribute('cy', y.toFixed(1));
+    op(d.e, d.a * (0.35 + 0.65 * oriMood) * (1 - dark * 0.7));
+  });
+
+  // Impactos: destello y temblor.
+  let f = 0, sx = 0, sy = 0;
+  const hit = (t0, power, dur = 0.4) => {
+    const k = (t - t0) / dur;
+    if (k < 0 || k > 1) return;
+    f = Math.max(f, power * (1 - k) * (1 - k));
+    const a = power * 24 * (1 - k) * (1 - k);
+    sx += Math.sin(t * 90) * a; sy += Math.cos(t * 77) * a;
+  };
+  [3.3, 3.52, 3.74].forEach((a) => hit(a, 0.18, 0.25)); hit(3.96, 0.45, 0.45);
+  hit(27.3, 0.5, 0.5); hit(39.0, 0.3, 0.4);
+  hit(54.75, 1.0, 0.8); hit(56.8, 0.35, 0.4);
+  hit(85.8, 0.6, 0.5); hit(87.3, 0.3, 0.35); hit(87.9, 0.55, 0.5); hit(96.6, 0.25, 0.4);
+  op(flash, f);
+  stage.setAttribute('transform', `translate(${sx.toFixed(2)} ${sy.toFixed(2)})`);
+  // Del negro al empezar, al negro al acabar, y un apagón antes de ORI.
+  op(fade, Math.max(1 - seg(t, 0, 0.6), seg(t, 101.2, 102), bump(t, 40.2, 40.9) * 0.9));
+}
+window.setT = setT;
+window.DURATION = DURATION;
+window.ready = document.fonts.ready;
+
+// Se ajusta a la ventana y, en el navegador, se reproduce al pulsar.
+function fit() {
+  const k = Math.min(innerWidth / W, innerHeight / H);
+  document.getElementById('wrap').style.transform = `translate(-50%, -50%) scale(${k})`;
+}
+addEventListener('resize', fit); fit();
+setT(0);
+if (!location.search.includes('manual')) {
+  const hint = document.createElement('div');
+  hint.textContent = 'Pulsa para ver PostureFix NEXT';
+  hint.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font:600 28px Inter,sans-serif;background:rgba(0,0,0,.6);cursor:pointer';
+  document.body.appendChild(hint);
+  hint.addEventListener('click', () => {
+    hint.remove();
+    const t0 = performance.now();
+    (function loop() { const t = (performance.now() - t0) / 1000; setT(t); if (t < DURATION) requestAnimationFrame(loop); })();
+  });
+}
+</script>
+</body>
+</html>
