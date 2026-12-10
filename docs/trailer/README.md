@@ -47,3 +47,25 @@ K.O., humo, tostadas saltando del horno, foco de victoria y fuegos artificiales.
 - `TRAILER=trailer3 node render.mjs <carpeta> <ffmpeg>`, con el audio en `<carpeta>/trailer3.wav`.
   Usa WebGL por software (SwiftShader), así que va en cualquier equipo, aunque tarda unos 15 min.
 
+
+## PostureFix NEXT (presentación de anuncios)
+
+`PostureFix-next.mp4` — 102 s, 1920×1080, con música y efectos. Una presentación al estilo de
+los eventos de anuncios, toda en motion design 2D:
+
+1. **Intro**: una línea que late, el logo y «NEXT» golpe a golpe.
+2. **Agenda** de la presentación.
+3. **Versiones**: la línea de tiempo de la 1.0 a la 2.2, con lo que trajo cada una según el
+   `CHANGELOG.md`, y un foco en la **2.2** con sus cifras reales (10 rutinas, 15 lecciones,
+   3 retos semanales, 11 insignias, 5 perfiles, web instalable, app de macOS y 258 pruebas).
+4. **Tráiler de PostureFix ORI**: «Todo empezó con un pitido» → el móvil, la cámara y Aprende
+   convergen y nace el logo de ORI (la espalda curvada se endereza dentro de un anillo aurora).
+5. **Demostración de ORI**: un **concepto de interfaz** en un móvil (inicio, aviso, progreso y
+   otras pantallas). Lo dice en pantalla: es un concepto y la versión final puede cambiar. No
+   anuncia funciones concretas.
+6. **Fecha de lanzamiento**: PostureFix ORI llega el **23 de enero de 2027**.
+7. **Cierre**: «Habrá más anuncios muy pronto».
+
+- `next.html` y `make-audio-next.mjs`: la animación y su sonido.
+- `TRAILER=next node render.mjs <carpeta> <ffmpeg>`, con el audio en `<carpeta>/next.wav`
+  (`node make-audio-next.mjs <carpeta>/next.wav`).
