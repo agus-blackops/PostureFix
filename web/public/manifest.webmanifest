@@ -1,0 +1,15 @@
+{
+  "name": "PostureFix",
+  "short_name": "PostureFix",
+  "description": "Te avisa cuando te encorvas, con la webcam. El vídeo no sale de tu equipo.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0a0706",
+  "theme_color": "#0a0706",
+  "lang": "es",
+  "categories": ["health", "productivity"],
+  "icons": [
+    { "src": "icon.png", "sizes": "1024x1024", "type": "image/png", "purpose": "any" }
+  ]
+}
