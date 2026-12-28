@@ -2,17 +2,20 @@
   "expo": {
     "name": "PostureFix",
     "slug": "posturefix",
-    "version": "2.2.0",
+    "extra": {
+      "stage": "beta 1"
+    },
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "posturefix",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0A0706",
+    "backgroundColor": "#0B0812",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0A0706"
+      "backgroundColor": "#0B0812"
     },
     "ios": {
       "supportsTablet": true,
@@ -23,12 +26,12 @@
         ],
         "NSMotionUsageDescription": "PostureFix usa los sensores de movimiento (acelerómetro y giroscopio) para saber cuándo te encorvas y avisarte."
       },
-      "buildNumber": "220"
+      "buildNumber": "300"
     },
     "android": {
       "package": "com.posturefix.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0A0706",
+        "backgroundColor": "#0B0812",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -40,7 +43,7 @@
         "android.permission.MODIFY_AUDIO_SETTINGS"
       ],
       "predictiveBackGestureEnabled": false,
-      "versionCode": 220
+      "versionCode": 300
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -50,7 +53,7 @@
         "expo-notifications",
         {
           "icon": "./assets/android-icon-monochrome.png",
-          "color": "#FF7A29"
+          "color": "#FF4D94"
         }
       ]
     ]

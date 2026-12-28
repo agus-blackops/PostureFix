@@ -1,7 +1,7 @@
-import Constants from 'expo-constants';
 import { Linking, View } from 'react-native';
 
 import { useApp } from '../app/AppContext';
+import { APP_VERSION } from '../app/version';
 import { DayChips, Segmented, Stepper, Toggle, type SegmentOption } from '../components/controls';
 import { Row, RowValue, Section, SectionBlock } from '../components/lists';
 import { Appear } from '../components/motion';
@@ -9,7 +9,7 @@ import type { AlertLevel } from '../core/postureEngine';
 import { PROFILE_HINTS, PROFILE_IDS, PROFILE_LIMITS, PROFILE_NAMES, PROFILE_SHORT_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
 import { FAIR_PRESET } from '../core/fair';
 import { DAY_INITIALS, SCHEDULE_STEP_MIN, describeSchedule, formatClock } from '../core/schedule';
-import { LIMITS, clamp, type Settings, type ThemeMode } from '../core/settings';
+import { LIMITS, clamp, type CalibrationMode, type Settings, type ThemeMode } from '../core/settings';
 import { makeStyles, spacing, useTheme } from '../theme';
 import { Screen } from './Screen';
 
@@ -28,6 +28,10 @@ const THEMES: readonly SegmentOption<ThemeMode>[] = [
   { value: 'light', label: 'Claro' },
   { value: 'dark', label: 'Oscuro' },
 ];
+const CALIBRATION_OPTIONS = [
+  { value: 'auto', label: 'Automática' },
+  { value: 'manual', label: 'Manual' },
+] as const;
 const PROFILE_OPTIONS = PROFILE_IDS.map((id) => ({ value: id, label: PROFILE_SHORT_NAMES[id] }));
 
 type ToggleKey =
@@ -57,7 +61,10 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
   const { colors } = useTheme();
   const { monitor } = useApp();
   const { settings, profile, running } = monitor;
+  const auto = settings.calibrationMode === 'auto';
   const kind = calibrationKind(profile);
+  // En automático se aprende solo la postura recta, no dónde es «delante».
+  const precise = !auto && kind === 'two-step';
   const name = PROFILE_NAMES[settings.activeProfile];
 
   const toggle = (key: ToggleKey, label: string) => (
@@ -103,7 +110,7 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
           </SectionBlock>
           <Row
             title={`Calibrar «${name}»`}
-            subtitle={kind === 'two-step' ? 'Precisa: sabe dónde es delante' : kind === 'upright' ? 'Solo postura recta' : 'Sin calibrar'}
+            subtitle={auto ? 'A mano: no hace falta en automático' : kind === 'two-step' ? 'Precisa: sabe dónde es delante' : kind === 'upright' ? 'Solo postura recta' : 'Sin calibrar'}
             icon="person"
             iconColor={kind === 'none' ? colors.neutral : colors.green}
             onPress={onCalibrate}
@@ -113,11 +120,23 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
 
       <Appear index={2}>
         <Section
-          header="Feria"
-          footer={`Para enseñarlo en el stand: pita al segundo de encorvarse, la alarma se corta a los ${fmt(
-            FAIR_PRESET.maxAlarmMs / 1000
-          )} s y suena más baja (el tono EAS, solo con auriculares). No mira el horario ni guarda sesiones en el historial.`}>
-          <Row title="Modo feria" icon="star" iconColor={colors.tint} accessory={toggle('fairMode', 'Modo feria')} />
+          header="Calibración"
+          footer={
+            running
+              ? 'Para la vigilancia para cambiarla.'
+              : auto
+                ? 'Al empezar, la app aprende tu postura recta en unos segundos, y lo repite si el móvil se mueve de sitio. Siéntate bien mientras aprende.'
+                : 'Usa la calibración guardada de cada perfil. La precisa, en dos pasos, distingue encorvarse de echarse hacia atrás.'
+          }>
+          <SectionBlock>
+            <Segmented
+              options={CALIBRATION_OPTIONS}
+              value={settings.calibrationMode}
+              onChange={(calibrationMode: CalibrationMode) => monitor.updateSettings({ calibrationMode })}
+              accessibilityLabel="Calibración"
+              disabled={running}
+            />
+          </SectionBlock>
         </Section>
       </Appear>
 
@@ -147,13 +166,13 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
           />
           <Row
             title="No contar echarse atrás"
-            subtitle={kind === 'two-step' ? 'Recostarse en la silla no es encorvarse' : 'Necesita la calibración precisa'}
+            subtitle={precise ? 'Recostarse en la silla no es encorvarse' : 'Necesita la calibración manual precisa'}
             accessory={
               <Toggle
                 value={profile.ignoreBackward}
                 onValueChange={(next) => monitor.updateProfile({ ignoreBackward: next })}
                 accessibilityLabel="No contar echarse atrás"
-                disabled={kind !== 'two-step'}
+                disabled={!precise}
               />
             }
           />
@@ -278,9 +297,19 @@ export function SettingsScreen({ onCalibrate }: { onCalibrate: () => void }) {
         </Section>
       </Appear>
 
+      <Appear index={9}>
+        <Section
+          header="Demostración"
+          footer={`Para enseñar la app a otra persona: pita al segundo de encorvarse, la alarma se corta a los ${fmt(
+            FAIR_PRESET.maxAlarmMs / 1000
+          )} s y suena más baja (el tono EAS, solo con auriculares). No mira el horario ni guarda sesiones en el historial.`}>
+          <Row title="Modo demostración" icon="star" iconColor={colors.tint} accessory={toggle('fairMode', 'Modo demostración')} />
+        </Section>
+      </Appear>
+
       <Appear index={10}>
         <Section header="Acerca de">
-          <Row title="Versión" accessory={<RowValue>{Constants.expoConfig?.version ?? '—'}</RowValue>} />
+          <Row title="Versión" accessory={<RowValue>{APP_VERSION || '—'}</RowValue>} />
           <Row
             title="Sensor"
             accessory={<RowValue>{monitor.fused ? 'Giroscopio + acelerómetro' : monitor.fused === false ? 'Acelerómetro' : '—'}</RowValue>}

@@ -5,6 +5,7 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { MOTION, rnSpring } from '../core/spring';
 import { uiFeedback, type UiFeedback } from '../services/haptics';
 import { continuous, makeStyles, radius, shadowFor, spacing, type, useTheme } from '../theme';
+import { gradientStyle } from './Ori';
 import { GlassFill, GlassSurface } from './Surface';
 import { useReducedMotion } from './motion';
 
@@ -163,6 +164,9 @@ export function Button({
   const height = HEIGHT[size];
   const shape = useShapeMorph(height, selected);
   const fill = color ?? theme.colors.tint;
+  // El botón principal lleva la aurora; con un color propio (parar, estirar) va liso.
+  const [from, middle, to] = theme.colors.buttonAurora;
+  const aurora = variant === 'prominent' && size === 'large' && color == null;
   const textColor =
     variant === 'prominent' ? (onColor ?? theme.colors.onTint) : (color ?? (variant === 'plain' ? theme.colors.tintText : theme.colors.label));
 
@@ -171,7 +175,7 @@ export function Button({
       style={[
         stretch && styles.stretch,
         { transform: [{ scale }] },
-        variant === 'prominent' && size === 'large' && !disabled && shadowFor(theme, 'button', fill),
+        variant === 'prominent' && size === 'large' && !disabled && [shadowFor(theme, 'button', fill), { borderRadius: height / 2 }],
         disabled && styles.disabled,
       ]}>
       <Pressable
@@ -199,6 +203,7 @@ export function Button({
             { minHeight: height, borderRadius: shape.cornerRadius },
             size === 'small' && styles.buttonBodySmall,
             variant === 'prominent' && { backgroundColor: fill },
+            aurora && gradientStyle(`linear-gradient(100deg, ${from} 0%, ${middle} 52%, ${to} 100%)`),
             variant === 'glass' && styles.glassEdge,
           ]}>
           {variant === 'glass' ? <GlassFill /> : null}

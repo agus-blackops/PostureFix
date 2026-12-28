@@ -159,44 +159,40 @@ function capsule(canvas, x1, y1, x2, y2, radius, color) {
 
 const circle = (canvas, cx, cy, radius, color) => capsule(canvas, cx, cy, cx, cy, radius, color);
 
-function quadraticStroke(canvas, p0, p1, p2, width, color) {
-  const steps = 160;
-  let previous = p0;
-  for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const inverse = 1 - t;
-    const point = [
-      inverse * inverse * p0[0] + 2 * inverse * t * p1[0] + t * t * p2[0],
-      inverse * inverse * p0[1] + 2 * inverse * t * p1[1] + t * t * p2[1],
-    ];
-    capsule(canvas, previous[0], previous[1], point[0], point[1], width / 2, color);
-    previous = point;
-  }
+/** La aurora de ORI (src/theme/palettes.ts), de abajo a la izquierda a arriba a la derecha. */
+const AURORA = [
+  [0, [255, 122, 41]],
+  [0.35, [255, 61, 139]],
+  [0.68, [139, 92, 246]],
+  [1, [34, 211, 238]],
+];
+
+function auroraAt(k) {
+  const i = Math.max(1, AURORA.findIndex(([stop]) => stop >= k));
+  const [from, a] = AURORA[i - 1];
+  const [to, b] = AURORA[i];
+  const t = Math.min(1, Math.max(0, (k - from) / (to - from)));
+  return [...a.map((v, c) => v + (b[c] - v) * t), 1];
 }
 
-function arcStroke(canvas, cx, cy, radius, fromDeg, toDeg, width, color) {
-  const steps = 120;
-  let previous = null;
-  for (let i = 0; i <= steps; i++) {
-    const angle = ((fromDeg + ((toDeg - fromDeg) * i) / steps) * Math.PI) / 180;
-    const point = [cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius];
-    if (previous) capsule(canvas, previous[0], previous[1], point[0], point[1], width / 2, color);
-    previous = point;
-  }
-}
-
-/** Silueta encorvada + ondas de aviso. Coordenadas pensadas para 1024x1024. */
-function drawGlyph(canvas, color, scale = 1, offsetX = 0, offsetY = 0) {
+/** Logo de ORI: cabeza y espalda recta dentro de un anillo. Coordenadas para 1024x1024. */
+function drawMark(canvas, scale = 1, mono = null) {
   const S = canvas.width / 1024;
-  const px = (x) => (x - 512) * scale * S + canvas.width / 2 + offsetX * S;
-  const py = (y) => (y - 512) * scale * S + canvas.height / 2 + offsetY * S;
-  const w = (value) => value * scale * S;
-
-  circle(canvas, px(372), py(300), w(92), color);
-  quadraticStroke(canvas, [px(366), py(408)], [px(300), py(596)], [px(536), py(716)], w(78), color);
-  capsule(canvas, px(520), py(724), px(762), py(724), w(46), color);
-  arcStroke(canvas, px(700), py(330), w(120), -62, 62, w(34), color);
-  arcStroke(canvas, px(700), py(330), w(210), -55, 55, w(34), color);
+  const at = (v) => (v - 512) * scale * S + canvas.width / 2;
+  const w = (v) => v * scale * S;
+  const ink = mono ?? [255, 255, 255, 1];
+  const [cx, cy, radius, half] = [at(512), at(512), w(340), w(34)];
+  const reach = Math.ceil(radius + half + 2);
+  for (let y = Math.floor(cy - reach); y <= cy + reach; y++) {
+    for (let x = Math.floor(cx - reach); x <= cx + reach; x++) {
+      const distance = Math.abs(Math.hypot(x - cx, y - cy) - radius);
+      if (distance > half + 0.5) continue;
+      const k = ((x - cx) / radius - (y - cy) / radius + 2) / 4;
+      blend(canvas, x, y, mono ?? auroraAt(Math.min(1, Math.max(0, k))), half + 0.5 - distance);
+    }
+  }
+  circle(canvas, at(512), at(350), w(54), ink);
+  capsule(canvas, at(512), at(452), at(512), at(690), w(29), ink);
 }
 
 function encodePng(canvas) {
@@ -285,29 +281,27 @@ function downscale(canvas, size) {
   return out;
 }
 
-// Colores de src/theme/palettes.ts (tema oscuro): el fondo negro cálido con el resplandor naranja
-// de la marca arriba, como la app, y el trazo en el acento (`tint`).
-const SURFACE = [10, 7, 6];
-const SURFACE_TOP = [82, 38, 14];
-const PRIMARY = [255, 122, 41, 1];
+// El fondo noche violeta de ORI, con un poco de luz en el centro.
+const SURFACE = [11, 8, 18];
+const SURFACE_TOP = [48, 26, 78];
 const WHITE = [255, 255, 255, 1];
 
 function buildIcons() {
   const icon = createCanvas(1024, 1024);
   fillBackground(icon, SURFACE_TOP, SURFACE);
-  drawGlyph(icon, PRIMARY);
+  drawMark(icon);
 
   const splash = createCanvas(1024, 1024);
-  drawGlyph(splash, PRIMARY, 0.78);
+  drawMark(splash, 0.78);
 
   const foreground = createCanvas(1024, 1024);
-  drawGlyph(foreground, PRIMARY, 0.62);
+  drawMark(foreground, 0.66);
 
   const background = createCanvas(1024, 1024);
   fillBackground(background, SURFACE_TOP, SURFACE);
 
   const monochrome = createCanvas(1024, 1024);
-  drawGlyph(monochrome, WHITE, 0.62);
+  drawMark(monochrome, 0.66, WHITE);
 
   return {
     'icon.png': icon,

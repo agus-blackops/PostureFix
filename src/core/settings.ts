@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { buildFrame } from './bodyFrame';
+import { sanitizeLessonDay } from './dailyPlan';
 import type { Vector3 } from './orientation';
 import { ALERT_LEVELS, type AlertLevel } from './postureEngine';
 import { DEFAULT_PROFILES, PROFILE_IDS, sanitizeProfiles, type Profile, type ProfileId } from './profiles';
@@ -22,13 +23,22 @@ const HISTORY_KEY = 'posturefix.history.v1';
 const TRIAL_KEY = 'posturefix.trial.v1';
 const STRETCH_KEY = 'posturefix.stretches.v1';
 const CHECKLIST_KEY = 'posturefix.checklist.v1';
+const LESSON_DAY_KEY = 'posturefix.lessonDay.v1';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 export const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
+/**
+ * Cómo se consigue la postura de referencia. `auto` (ORI): la aprende sola al
+ * empezar cada sesión y no se guarda. `manual`: la calibración del perfil.
+ */
+export type CalibrationMode = 'auto' | 'manual';
+export const CALIBRATION_MODES: readonly CalibrationMode[] = ['auto', 'manual'];
+
 export interface Settings {
   activeProfile: ProfileId;
   profiles: Record<ProfileId, Profile>;
+  calibrationMode: CalibrationMode;
 
   /** Volumen de las alertas (0,2-1). */
   volume: number;
@@ -67,6 +77,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Settings = {
   activeProfile: 'sentado',
   profiles: DEFAULT_PROFILES,
+  calibrationMode: 'auto',
   volume: 1,
   easWithHeadphones: true,
   easAlways: false,
@@ -104,9 +115,13 @@ type BooleanSetting = {
 export function sanitize(raw: Partial<Record<keyof Settings, unknown>> | null | undefined): Settings {
   const input = raw ?? {};
   const flag = (key: BooleanSetting) => readBoolean(input[key], DEFAULT_SETTINGS[key]);
+  const profiles = sanitizeProfiles(input.profiles);
+  // Quien viene de la 2.x con algo calibrado sigue con su calibración.
+  const hasCalibration = PROFILE_IDS.some((id) => profiles[id].frame != null);
   return {
     activeProfile: readChoice(input.activeProfile, PROFILE_IDS, DEFAULT_SETTINGS.activeProfile),
-    profiles: sanitizeProfiles(input.profiles),
+    profiles,
+    calibrationMode: readChoice(input.calibrationMode, CALIBRATION_MODES, hasCalibration ? 'manual' : 'auto'),
     volume: readNumber(input.volume, DEFAULT_SETTINGS.volume, LIMITS.volume.min, LIMITS.volume.max),
     easWithHeadphones: flag('easWithHeadphones'),
     easAlways: flag('easAlways'),
@@ -236,6 +251,23 @@ export async function saveChecklist(checked: string[]): Promise<void> {
     await AsyncStorage.setItem(CHECKLIST_KEY, JSON.stringify(checked));
   } catch {
     // Se pierde la marca, no la app.
+  }
+}
+
+/** El último día en que se abrió la lección del plan (ORI). */
+export async function loadLessonDay(): Promise<string | null> {
+  try {
+    return sanitizeLessonDay(await AsyncStorage.getItem(LESSON_DAY_KEY));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLessonDay(day: string): Promise<void> {
+  try {
+    await AsyncStorage.setItem(LESSON_DAY_KEY, day);
+  } catch {
+    // Como mucho, la lección vuelve a salir pendiente.
   }
 }
 

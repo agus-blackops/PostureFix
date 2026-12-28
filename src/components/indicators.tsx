@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { LOADING_SEQUENCE, SHAPES, morphPath, wavyArcPath, type PolarShape, type ShapeName } from '../core/shapes';
 import { MOTION, isSettled, rnSpring, stepSpring, type SpringState } from '../core/spring';
 import { makeStyles, useTheme } from '../theme';
+import { AuroraGradient } from './Ori';
 import { useReducedMotion, useRunningPhase, useSpringValue } from './motion';
 
 const clamp01 = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
@@ -137,6 +138,7 @@ export function WavyRing({
   stroke,
   progress,
   color,
+  aurora = false,
   markAt,
   urgency,
   children,
@@ -145,6 +147,8 @@ export function WavyRing({
   stroke: number;
   progress: number;
   color: string;
+  /** Pintar el arco con la aurora de ORI en vez de con `color`. */
+  aurora?: boolean;
   markAt?: number;
   urgency: number;
   children?: ReactNode;
@@ -152,6 +156,7 @@ export function WavyRing({
   const theme = useTheme();
   const styles = useStyles();
   const reduced = useReducedMotion();
+  const gradientId = `aurora-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   const maxAmplitude = stroke * 0.42;
   const shownProgress = useSpringValue(clamp01(progress), MOTION.spatialDefault, reduced);
   const amplitude = useSpringValue(clamp01(urgency) * maxAmplitude, MOTION.effectsSlow, reduced);
@@ -186,8 +191,9 @@ export function WavyRing({
   return (
     <View style={{ width: size, height: size }}>
       <Svg width={size} height={size}>
+        {aurora ? <AuroraGradient id={gradientId} /> : null}
         <Circle cx={center} cy={center} r={r} stroke={theme.colors.tertiaryFill} strokeWidth={stroke} fill="none" />
-        {arc ? <Path d={arc} stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
+        {arc ? <Path d={arc} stroke={aurora ? `url(#${gradientId})` : color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" fill="none" /> : null}
         {mark}
       </Svg>
       <View style={[StyleSheet.absoluteFill, styles.center]}>{children}</View>

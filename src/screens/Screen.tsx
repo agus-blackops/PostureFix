@@ -11,11 +11,12 @@ const useStyles = makeStyles((t) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md, paddingTop: spacing.sm },
   headerText: { flex: 1 },
   title: { ...type.largeTitle, color: t.colors.label },
+  accent: { color: t.colors.tintText },
   subtitle: { ...type.subheadline, color: t.colors.secondaryLabel },
 }));
 
 /** Pantalla con título grande de iOS y sitio al final para la barra de pestañas. */
-export function Screen({ title, subtitle, trailing, children }: { title: string; subtitle?: string; trailing?: ReactNode; children: ReactNode }) {
+export function Screen({ title, titleAccent, subtitle, trailing, children }: { title: string; titleAccent?: string; subtitle?: string; trailing?: ReactNode; children: ReactNode }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   return (
@@ -26,6 +27,7 @@ export function Screen({ title, subtitle, trailing, children }: { title: string;
         <View style={styles.headerText}>
           <Text style={styles.title} accessibilityRole="header">
             {title}
+            {titleAccent ? <Text style={styles.accent}> {titleAccent}</Text> : null}
           </Text>
           {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>

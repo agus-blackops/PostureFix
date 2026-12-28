@@ -2,7 +2,14 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { Accelerometer, DeviceMotion } from 'expo-sensors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { buildFrame, slouchDeg, tiltOf, type Tilt } from '../core/bodyFrame';
+import {
+  autoCalibrationProgress,
+  autoCalibrationStep,
+  createAutoCalibration,
+  type AutoCalibrationPhase,
+  type AutoCalibrationState,
+} from '../core/autoCalibration';
+import { buildFrame, slouchDeg, tiltOf, type BodyFrame, type Tilt } from '../core/bodyFrame';
 import { calibrateVectors, mostStableWindow } from '../core/calibration';
 import { isMoving, isTrustedReading, readingFromAccelerometer, readingFromDeviceMotion, type MotionReading } from '../core/motion';
 import { alertVolume, chooseAlarmSound, fairEngineConfig } from '../core/fair';
@@ -22,6 +29,7 @@ import {
 } from '../core/postureEngine';
 import type { Profile, ProfileId } from '../core/profiles';
 import { REMINDER_MESSAGE, createReminder, reminderStep, DEFAULT_RESET_AFTER_MOVING_MS, type ReminderState } from '../core/reminder';
+import { dayKey } from '../core/progress';
 import { clearReposition, createReposition, repositionStep, type RepositionState } from '../core/reposition';
 import { isWithinSchedule, nextScheduleChange } from '../core/schedule';
 import { addSession, type SessionRecord } from '../core/sessionLog';
@@ -31,9 +39,11 @@ import {
   DEFAULT_SETTINGS,
   activeProfileOf,
   loadHistory,
+  loadLessonDay,
   loadSettings,
   loadStretchLog,
   saveHistory,
+  saveLessonDay,
   saveSettings,
   saveStretchLog,
   withProfile,
@@ -82,6 +92,15 @@ export interface CalibrationProgress {
   error: 'no-samples' | 'no-sensor' | null;
 }
 
+/** La app está aprendiendo sola la postura recta (calibración automática). */
+export interface LearningProgress {
+  phase: AutoCalibrationPhase;
+  /** De 0 a 1. */
+  progress: number;
+  /** Veces que hubo que empezar de nuevo por moverse. */
+  restarts: number;
+}
+
 export interface Monitor {
   ready: boolean;
   settings: Settings;
@@ -94,6 +113,9 @@ export interface Monitor {
   /** Rutinas de estiramientos terminadas (2.2), la más reciente primero. */
   stretchLog: StretchRecord[];
   recordStretch: (routineId: RoutineId) => void;
+  /** Día (AAAA-MM-DD) en que se abrió la lección del plan por última vez. */
+  lessonReadOn: string | null;
+  markLessonRead: () => void;
   engine: EngineState;
   tilt: Tilt | null;
   running: boolean;
@@ -109,6 +131,8 @@ export interface Monitor {
   reminderLeftMs: number | null;
   sensorMoved: boolean;
   dismissSensorMoved: () => void;
+  /** `null` salvo mientras aprende la postura en modo automático. */
+  learning: LearningProgress | null;
   calibration: CalibrationProgress;
   calibrate: (twoStep: boolean) => Promise<void>;
   cancelCalibration: () => void;
@@ -133,6 +157,8 @@ export function useMonitor(): Monitor {
   const [history, setHistory] = useState<SessionRecord[]>([]);
   const [stretchLog, setStretchLog] = useState<StretchRecord[]>([]);
   const stretchLogRef = useRef<StretchRecord[]>([]);
+  const [lessonReadOn, setLessonReadOn] = useState<string | null>(null);
+  const [learning, setLearning] = useState<LearningProgress | null>(null);
   const [engine, setEngine] = useState<EngineState>(createInitialState);
   const [tilt, setTilt] = useState<Tilt | null>(null);
   const [running, setRunning] = useState(false);
@@ -156,6 +182,9 @@ export function useMonitor(): Monitor {
   const smootherRef = useRef<SmootherBank<'x' | 'y' | 'z'>>(createSmootherBank(['x', 'y', 'z'] as const));
   const repositionRef = useRef<RepositionState>(createReposition());
   const reminderRef = useRef<ReminderState>(createReminder());
+  /** Calibración automática en curso, y los ejes que aprendió en esta sesión. */
+  const learnRef = useRef<AutoCalibrationState | null>(null);
+  const autoFrameRef = useRef<BodyFrame | null>(null);
   const outsideRef = useRef(false);
   const lastSampleAtRef = useRef<number | null>(null);
   const lastPaintAtRef = useRef(0);
@@ -195,13 +224,19 @@ export function useMonitor(): Monitor {
     const audio = new AlertAudio();
     audioRef.current = audio;
     (async () => {
-      const [stored, storedHistory, storedStretches] = await Promise.all([loadSettings(), loadHistory(), loadStretchLog()]);
+      const [stored, storedHistory, storedStretches, storedLesson] = await Promise.all([
+        loadSettings(),
+        loadHistory(),
+        loadStretchLog(),
+        loadLessonDay(),
+      ]);
       if (cancelled) return;
       settingsRef.current = stored;
       setSettings(stored);
       setHistory(storedHistory);
       stretchLogRef.current = storedStretches;
       setStretchLog(storedStretches);
+      setLessonReadOn(storedLesson);
       setReady(true);
       // La primera vez en la 2.0 los ajustes migrados de la 1.x se guardan ya.
       void saveSettings(stored);
@@ -277,6 +312,57 @@ export function useMonitor(): Monitor {
     }
   }, []);
 
+  const resetMeasurement = useCallback(() => {
+    smootherRef.current = createSmootherBank(['x', 'y', 'z'] as const);
+    repositionRef.current = clearReposition(createReposition());
+    setSensorMoved(false);
+  }, []);
+
+  /** Empieza a aprender la postura recta; `alreadyPlaced` si el móvil ya está puesto. */
+  const beginLearning = useCallback(
+    (alreadyPlaced: boolean) => {
+      learnRef.current = createAutoCalibration(alreadyPlaced);
+      autoFrameRef.current = null;
+      resetMeasurement();
+      setLearning({ phase: 'placing', progress: 0, restarts: 0 });
+      speak(
+        alreadyPlaced
+          ? 'El móvil se ha movido. Siéntate recto y vuelvo a aprender tu postura.'
+          : 'Guarda el móvil y siéntate recto. Aprendo tu postura en unos segundos.',
+        settingsRef.current.voiceEnabled
+      );
+    },
+    [resetMeasurement]
+  );
+
+  const stopLearning = useCallback(() => {
+    learnRef.current = null;
+    setLearning(null);
+  }, []);
+
+  const learnFrom = useCallback(
+    (previous: AutoCalibrationState, reading: MotionReading, trusted: boolean, dtMs: number) => {
+      const next = autoCalibrationStep(previous, { gravity: reading.gravity, trusted, moving: isMoving(reading), dtMs });
+      learnRef.current = next;
+      if (next.result) {
+        autoFrameRef.current = { up: normalize(next.result.baseline), forward: null };
+        stopLearning();
+        resetMeasurement();
+        engineRef.current = startMonitoring(engineRef.current);
+        setEngine(engineRef.current);
+        speak('Listo. Ya estoy vigilando.', settingsRef.current.voiceEnabled);
+        void fireHaptic('success', settingsRef.current.vibrationEnabled);
+        return;
+      }
+      const now = Date.now();
+      if (next.phase !== previous.phase || now - lastPaintAtRef.current >= UI_REFRESH_MS) {
+        lastPaintAtRef.current = now;
+        setLearning({ phase: next.phase, progress: autoCalibrationProgress(next), restarts: next.restarts });
+      }
+    },
+    [resetMeasurement, stopLearning]
+  );
+
   // ------------------------------------------------------------- lecturas ---
   const handleReading = useCallback(
     (reading: MotionReading) => {
@@ -291,12 +377,18 @@ export function useMonitor(): Monitor {
         return;
       }
 
+      if (learnRef.current) {
+        learnFrom(learnRef.current, reading, trusted, dtMs);
+        return;
+      }
+
       const smoothing = smoothBankStep(smootherRef.current, reading.gravity, dtMs);
       smootherRef.current = smoothing.bank;
 
       const current = settingsRef.current;
       const activeProfile = activeProfileOf(current);
-      const frame = activeProfile.frame;
+      const auto = current.calibrationMode === 'auto';
+      const frame = auto ? autoFrameRef.current : activeProfile.frame;
       if (!frame) {
         paint({ ...engineRef.current, deviationDeg: 0 }, null, false);
         return;
@@ -311,6 +403,14 @@ export function useMonitor(): Monitor {
         trusted,
         dtMs,
       });
+      if (auto && runningRef.current && reposition.suspected) {
+        // En automático no hace falta preguntar: se calla y aprende otra vez.
+        silence();
+        engineRef.current = startMonitoring(engineRef.current);
+        paint({ ...engineRef.current, deviationDeg: 0 }, null, true);
+        beginLearning(true);
+        return;
+      }
       if (reposition.suspected !== repositionRef.current.suspected) setSensorMoved(reposition.suspected);
       repositionRef.current = reposition;
 
@@ -360,7 +460,7 @@ export function useMonitor(): Monitor {
       paint(state, currentTilt, state.phase !== engineRef.current.phase);
       actions.forEach((action) => void runAction(action));
     },
-    [configFor, paint, runAction, silence]
+    [beginLearning, configFor, learnFrom, paint, runAction, silence]
   );
 
   const handleRef = useRef(handleReading);
@@ -444,12 +544,6 @@ export function useMonitor(): Monitor {
     [persist]
   );
 
-  const resetMeasurement = useCallback(() => {
-    smootherRef.current = createSmootherBank(['x', 'y', 'z'] as const);
-    repositionRef.current = clearReposition(createReposition());
-    setSensorMoved(false);
-  }, []);
-
   const setActiveProfile = useCallback(
     (id: ProfileId) => {
       if (runningRef.current || settingsRef.current.activeProfile === id) return;
@@ -497,6 +591,12 @@ export function useMonitor(): Monitor {
     void saveStretchLog(updated);
   }, []);
 
+  const markLessonRead = useCallback(() => {
+    const day = dayKey(Date.now());
+    setLessonReadOn(day);
+    void saveLessonDay(day);
+  }, []);
+
   const clearHistory = useCallback(() => {
     historyRef.current = [];
     setHistory([]);
@@ -504,7 +604,8 @@ export function useMonitor(): Monitor {
   }, []);
 
   const start = useCallback(async () => {
-    if (!activeProfileOf(settingsRef.current).frame || runningRef.current) return;
+    const auto = settingsRef.current.calibrationMode === 'auto';
+    if (runningRef.current || (!auto && !activeProfileOf(settingsRef.current).frame)) return;
     await audioRef.current?.prepare().catch(() => undefined);
     audioRef.current?.setVolume(volumeOf(settingsRef.current));
     if (settingsRef.current.notificationsEnabled) await prepareNotifications();
@@ -518,7 +619,8 @@ export function useMonitor(): Monitor {
     sessionProfileRef.current = settingsRef.current.activeProfile;
     runningRef.current = true;
     setRunning(true);
-  }, []);
+    if (auto) beginLearning(false);
+  }, [beginLearning]);
 
   const stop = useCallback(() => {
     const { state, actions } = stopMonitoring(engineRef.current);
@@ -529,10 +631,13 @@ export function useMonitor(): Monitor {
     setOutsideSchedule(false);
     outsideRef.current = false;
     setReminderLeftMs(null);
+    // La próxima vez el móvil estará en otro sitio: se vuelve a aprender.
+    stopLearning();
+    autoFrameRef.current = null;
     actions.forEach((action) => void runAction(action));
     silence();
     recordSession();
-  }, [recordSession, runAction, silence]);
+  }, [recordSession, runAction, silence, stopLearning]);
 
   const dismissSensorMoved = useCallback(() => {
     repositionRef.current = clearReposition(repositionRef.current);
@@ -603,7 +708,9 @@ export function useMonitor(): Monitor {
           leanDeg: built.leanDeg,
           warning: 'error' in built ? built.error : null,
         };
-        updateProfile({ frame, spreadDeg: upright.spreadDeg });
+        // Calibrar a mano es elegir la calibración manual.
+        persist({ ...withProfile(settingsRef.current, settingsRef.current.activeProfile, { frame, spreadDeg: upright.spreadDeg }), calibrationMode: 'manual' });
+        stopLearning();
         resetMeasurement();
         engineRef.current = runningRef.current ? startMonitoring(engineRef.current) : { ...engineRef.current, deviationDeg: 0 };
         setEngine(engineRef.current);
@@ -622,7 +729,7 @@ export function useMonitor(): Monitor {
         if (!(error instanceof Cancelled)) finish({ ...IDLE_CALIBRATION, step: 'failed', error: 'no-samples' });
       }
     },
-    [resetMeasurement, sensorAvailable, silence, updateProfile]
+    [persist, resetMeasurement, sensorAvailable, silence, stopLearning]
   );
 
   const cancelCalibration = useCallback(() => {
@@ -685,6 +792,8 @@ export function useMonitor(): Monitor {
     clearHistory,
     stretchLog,
     recordStretch,
+    lessonReadOn,
+    markLessonRead,
     engine,
     tilt,
     running,
@@ -697,6 +806,7 @@ export function useMonitor(): Monitor {
     reminderLeftMs,
     sensorMoved,
     dismissSensorMoved,
+    learning,
     calibration,
     calibrate,
     cancelCalibration,

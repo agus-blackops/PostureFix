@@ -1,22 +1,23 @@
-import Constants from 'expo-constants';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { useApp } from '../app/AppContext';
+import { APP_VERSION } from '../app/version';
 import { Button, ButtonGroup, Segmented } from '../components/controls';
 import { Icon } from '../components/Icon';
-import { LoadingIndicator, MorphShape, PieProgress, ProgressBar, WavyRing } from '../components/indicators';
+import { LoadingIndicator, MorphShape, ProgressBar, WavyRing } from '../components/indicators';
 import { Notice, Pill } from '../components/lists';
 import { Appear, Pop } from '../components/motion';
+import { OriMark } from '../components/Ori';
 import { Card } from '../components/Surface';
 import { expressionFor } from '../core/expression';
 import { FAIR_PRESET } from '../core/fair';
 import { formatDegrees, formatDuration } from '../core/format';
-import { lessonOfTheDay } from '../core/learn';
 import { isAlerting, type Phase } from '../core/postureEngine';
 import { PROFILE_HINTS, PROFILE_IDS, PROFILE_NAMES, PROFILE_SHORT_NAMES, calibrationKind, type ProfileId } from '../core/profiles';
-import { todayProgress } from '../core/progress';
 import { DAY_NAMES, formatClock, weekdayIndex } from '../core/schedule';
+import type { Routine } from '../core/stretches';
 import { makeStyles, phaseColor, radius, roundedNumbers, spacing, type, useTheme, withAlpha } from '../theme';
+import { PlanCard } from './PlanCard';
 import { Screen } from './Screen';
 
 /** Ángulo que llena el anillo entero. */
@@ -39,6 +40,7 @@ const useStyles = makeStyles((t) => ({
   gaugeCard: { alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.xxl },
   shape: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
   degrees: { ...roundedNumbers, fontSize: 60, lineHeight: 66, fontWeight: '700', letterSpacing: -0.5, color: t.colors.label },
+  ready: { fontSize: 44, lineHeight: 52, fontWeight: '700', letterSpacing: -0.5, color: t.colors.label },
   caption: { ...type.subheadline, color: t.colors.secondaryLabel, marginTop: -2 },
   phase: {
     flexDirection: 'row',
@@ -61,15 +63,6 @@ const useStyles = makeStyles((t) => ({
   statDivider: { borderLeftWidth: 0.5, borderLeftColor: t.colors.separator },
   statValue: { ...type.title2, ...roundedNumbers, color: t.colors.label },
   statLabel: { ...type.footnote, color: t.colors.secondaryLabel },
-  goal: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, paddingVertical: spacing.lg },
-  goalText: { flex: 1, gap: 2 },
-  goalTitle: { ...type.headline, color: t.colors.label },
-  goalBody: { ...type.footnote, color: t.colors.secondaryLabel },
-  tip: { gap: spacing.xs },
-  tipKicker: { ...type.caption1, color: t.colors.tintText, fontWeight: '700', letterSpacing: 0.4 },
-  tipTitle: { ...type.headline, color: t.colors.label },
-  tipBody: { ...type.footnote, color: t.colors.secondaryLabel },
-  tipMore: { ...type.subheadline, color: t.colors.tintText, fontWeight: '600', marginTop: spacing.xs },
   profileHint: { ...type.caption1, color: t.colors.tertiaryLabel, textAlign: 'center', marginTop: spacing.xs },
   fair: { gap: spacing.md },
   fairHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
@@ -90,28 +83,31 @@ function whenText(date: Date | null): string {
 
 export function TodayScreen({
   onCalibrate,
-  onOpenProgress,
-  onOpenLearn,
+  onLesson,
+  onStretch,
 }: {
   onCalibrate: () => void;
-  onOpenProgress: () => void;
-  onOpenLearn: () => void;
+  onLesson: () => void;
+  onStretch: (routine: Routine) => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
-  const { monitor, labs } = useApp();
-  const tip = lessonOfTheDay(Date.now());
-  const { settings, profile, engine, tilt, running } = monitor;
-  const kind = calibrationKind(profile);
+  const { monitor } = useApp();
+  const { settings, profile, engine, tilt, running, learning } = monitor;
+  const auto = settings.calibrationMode === 'auto';
+  const kind = auto ? 'upright' : calibrationKind(profile);
   const calibrated = kind !== 'none';
   const fairMode = settings.fairMode;
   // En modo feria se avisa aunque esté puesta la sesión de control.
   const controlMode = settings.controlMode && !fairMode;
   const thresholdDeg = fairMode ? Math.min(profile.thresholdDeg, FAIR_PRESET.thresholdDeg) : profile.thresholdDeg;
   const graceSeconds = fairMode ? FAIR_PRESET.graceMs / 1000 : profile.graceSeconds;
-  const color = phaseColor(colors, engine.phase, controlMode);
+  const color = learning ? colors.tint : phaseColor(colors, engine.phase, controlMode);
   const alerting = isAlerting(engine.phase);
-  const label = controlMode && alerting ? 'Mala postura registrada (sin avisar)' : PHASE_LABEL[engine.phase];
+  const learningLabel = learning?.phase === 'learning' ? 'Aprendiendo tu postura' : 'Guarda el móvil y siéntate recto';
+  const label = learning ? learningLabel : controlMode && alerting ? 'Mala postura registrada (sin avisar)' : PHASE_LABEL[engine.phase];
+  // En automático y en pausa no hay nada que medir: el anillo luce entero.
+  const resting = auto && !running && !fairMode;
   const { urgency, shape } = expressionFor(engine.phase, controlMode);
   const graceProgress = engine.badMs / Math.max(1, graceSeconds * 1000);
   const graceLeft = Math.max(0, (1 - graceProgress) * graceSeconds);
@@ -124,19 +120,26 @@ export function TodayScreen({
     { value: formatDuration(engine.sessionBadMs), label: 'encorvado' },
     { value: formatDuration(engine.sessionMs), label: 'sesión' },
   ];
-  const today = todayProgress(monitor.history, settings.dailyGoalMinutes, Date.now());
 
   return (
-    <Screen title="PostureFix" subtitle={running ? `Vigilando · ${profileName}` : 'Si te agachas demasiado, te enteras.'}>
+    <Screen
+      title="PostureFix"
+      titleAccent="ORI"
+      subtitle={running ? `${learning ? 'Calibrando' : 'Vigilando'} · ${profileName}` : 'Si te agachas demasiado, te enteras.'}
+      trailing={<OriMark size={48} bend={running && !learning ? engine.deviationDeg / Math.max(1, thresholdDeg) : 0} />}>
       <Appear index={1} style={styles.pills}>
-        <Pill label={running ? 'Vigilando' : 'En pausa'} color={running ? colors.green : colors.neutral} emphasized={running} />
+        <Pill
+          label={learning ? 'Calibrando' : running ? 'Vigilando' : 'En pausa'}
+          color={learning ? colors.tint : running ? colors.green : colors.neutral}
+          emphasized={running}
+        />
         {monitor.fused ? <Pill label="Giroscopio + acelerómetro" color={colors.tint} /> : null}
         <Pill
           label={monitor.headphones.connected ? 'Auriculares' : 'Altavoz'}
           color={monitor.headphones.connected ? colors.green : colors.neutral}
           emphasized={monitor.headphones.connected}
         />
-        {fairMode ? <Pill label="Modo feria" color={colors.tint} emphasized /> : null}
+        {fairMode ? <Pill label="Demostración" color={colors.tint} emphasized /> : null}
         {controlMode ? <Pill label="Sesión de control" color={colors.yellow} emphasized /> : null}
         {running && monitor.outsideSchedule ? <Pill label="Fuera de horario" color={colors.neutral} emphasized /> : null}
       </Appear>
@@ -157,15 +160,15 @@ export function TodayScreen({
           <Card style={styles.fair}>
             <View style={styles.fairHead}>
               <Icon name="star" size={20} color={colors.tintText} />
-              <Text style={styles.fairTitle}>Modo feria</Text>
+              <Text style={styles.fairTitle}>Modo demostración</Text>
             </View>
             <Text style={styles.fairBody}>
               {calibrated
                 ? 'Siéntate recto, pulsa «Empezar a vigilar» y encórvate: pita al segundo. La alarma dura unos segundos y suena más baja. Nada de esto va al historial.'
-                : 'Primero calibra con el móvil en el bolsillo. Mientras, «Demostración» enseña la secuencia entera sin tener que agacharse.'}
+                : 'Primero calibra con el móvil en el bolsillo. Mientras, «Ver la secuencia» enseña la secuencia entera sin tener que agacharse.'}
             </Text>
             <Button
-              label={monitor.previewing ? 'Sonando…' : 'Demostración'}
+              label={monitor.previewing ? 'Sonando…' : 'Ver la secuencia'}
               onPress={() => void monitor.previewAlarm()}
               variant="prominent"
               color={colors.tint}
@@ -174,7 +177,7 @@ export function TodayScreen({
               icon={<Icon name="bell" size={18} color={colors.onTint} />}
               haptic="medium"
             />
-            <Button label="Salir del modo feria" onPress={() => monitor.updateSettings({ fairMode: false })} variant="plain" />
+            <Button label="Salir del modo demostración" onPress={() => monitor.updateSettings({ fairMode: false })} variant="plain" />
           </Card>
         </Appear>
       ) : null}
@@ -216,7 +219,7 @@ export function TodayScreen({
         />
       ) : null}
 
-      {calibrated && profile.spreadDeg != null && profile.spreadDeg > 4 && !monitor.sensorMoved ? (
+      {!auto && calibrated && profile.spreadDeg != null && profile.spreadDeg > 4 && !monitor.sensorMoved ? (
         <Notice
           tone="warn"
           title="Calibración poco fiable"
@@ -229,22 +232,38 @@ export function TodayScreen({
         <Card style={styles.gaugeCard}>
           <View
             accessible
-            accessibilityLabel={`Inclinación ${Math.round(engine.deviationDeg)} grados, umbral ${Math.round(thresholdDeg)}. ${label}.`}
+            accessibilityLabel={learning ? label : resting ? 'Listo para vigilar' : `Inclinación ${Math.round(engine.deviationDeg)} grados, umbral ${Math.round(thresholdDeg)}. ${label}.`}
             accessibilityLiveRegion="polite">
             <WavyRing
               size={236}
               stroke={16}
-              progress={engine.deviationDeg / MAX_ANGLE}
+              progress={resting ? 1 : learning ? learning.progress : engine.deviationDeg / MAX_ANGLE}
               color={color}
-              markAt={thresholdDeg / MAX_ANGLE}
+              // La aurora es la postura buena; al agacharte manda el color del aviso.
+              aurora={learning != null || urgency === 0}
+              markAt={learning || resting ? undefined : thresholdDeg / MAX_ANGLE}
               urgency={urgency}>
               <View style={styles.shape}>
-                <MorphShape shape={calibrating ? 'circle' : shape} size={148} color={withAlpha(color, 0.13)} spin={urgency * 0.25} />
+                <MorphShape shape={calibrating || learning ? 'circle' : shape} size={148} color={withAlpha(color, 0.13)} spin={urgency * 0.25} />
               </View>
               {calibrating ? (
                 <>
                   <LoadingIndicator size={56} />
                   <Text style={styles.caption}>Calibrando…</Text>
+                </>
+              ) : learning ? (
+                learning.phase === 'learning' ? (
+                  <>
+                    <Text style={styles.degrees}>{Math.round(learning.progress * 100)}%</Text>
+                    <Text style={styles.caption}>Quédate quieto</Text>
+                  </>
+                ) : (
+                  <LoadingIndicator size={64} />
+                )
+              ) : resting ? (
+                <>
+                  <Text style={styles.ready}>Listo</Text>
+                  <Text style={styles.caption}>para vigilar</Text>
                 </>
               ) : (
                 <>
@@ -275,13 +294,21 @@ export function TodayScreen({
             </View>
           ) : null}
 
-          {showGrace ? (
+          {learning ? (
+            <Text style={styles.hint}>
+              {learning.restarts > 2
+                ? 'Te estás moviendo mucho: apoya la espalda y quédate quieto unos segundos.'
+                : 'La postura que tengas ahora será tu referencia: espalda recta y hombros sueltos.'}
+            </Text>
+          ) : showGrace ? (
             <View style={styles.grace}>
               <Text style={styles.hint}>Pitido en {graceLeft.toFixed(1).replace('.', ',')} s si no te enderezas</Text>
               <ProgressBar progress={graceProgress} color={colors.yellow} height={6} />
             </View>
           ) : (
-            <Text style={styles.hint}>Umbral {formatDegrees(thresholdDeg)} · la marca del anillo</Text>
+            <Text style={styles.hint}>
+              {resting ? 'Pulsa, guarda el móvil y siéntate recto: la app aprende tu postura sola.' : `Umbral ${formatDegrees(thresholdDeg)} · la marca del anillo`}
+            </Text>
           )}
         </Card>
       </Appear>
@@ -292,8 +319,8 @@ export function TodayScreen({
           onPress={() => (running ? monitor.stop() : void monitor.start())}
           variant="prominent"
           size="large"
-          color={running ? colors.red : colors.tint}
-          onColor={running ? '#FFFFFF' : colors.onTint}
+          color={running ? colors.red : undefined}
+          onColor={running ? colors.onStatus : undefined}
           disabled={!calibrated || calibrating || monitor.sensorAvailable === false}
           selected={running}
           haptic="medium"
@@ -303,7 +330,11 @@ export function TodayScreen({
       <Appear index={5}>
         <ButtonGroup
           items={[
-            { label: calibrating ? 'Calibrando…' : 'Calibrar', onPress: onCalibrate, disabled: monitor.sensorAvailable === false },
+            {
+              label: calibrating ? 'Calibrando…' : auto ? 'Calibrar a mano' : 'Calibrar',
+              onPress: onCalibrate,
+              disabled: monitor.sensorAvailable === false || learning != null,
+            },
             { label: monitor.previewing ? 'Sonando…' : 'Probar alerta', onPress: () => void monitor.previewAlarm(), disabled: monitor.previewing },
           ]}
         />
@@ -328,35 +359,12 @@ export function TodayScreen({
         ) : null}
       </Appear>
 
-      {labs.active && settings.labsStreaks ? (
-        <Appear index={7}>
-          <Card style={styles.goal}>
-            <PieProgress progress={today.ratio} size={44} color={today.met ? colors.green : colors.tint} />
-            <View style={styles.goalText}>
-              <Text style={styles.goalTitle}>
-                {Math.floor(today.goodMs / 60_000)} de {settings.dailyGoalMinutes} min rectos hoy
-              </Text>
-              <Text style={styles.goalBody} onPress={onOpenProgress}>
-                {today.met ? 'Objetivo cumplido. Mira tu racha en Progreso.' : 'Tu objetivo diario. Mira tu racha en Progreso.'}
-              </Text>
-            </View>
-          </Card>
-        </Appear>
-      ) : null}
-
-      <Appear index={8}>
-        <Pressable onPress={onOpenLearn} accessibilityRole="button" accessibilityLabel={`Consejo del día: ${tip.title}. Abrir Aprende`}>
-          <Card style={styles.tip}>
-            <Text style={styles.tipKicker}>CONSEJO DEL DÍA</Text>
-            <Text style={styles.tipTitle}>{tip.title}</Text>
-            <Text style={styles.tipBody}>{tip.summary}</Text>
-            <Text style={styles.tipMore}>Aprende más</Text>
-          </Card>
-        </Pressable>
+      <Appear index={7}>
+        <PlanCard onStretch={onStretch} onLesson={onLesson} />
       </Appear>
 
       <Text style={styles.footer}>
-        PostureFix {Constants.expoConfig?.version ?? ''} · Vigila con la app abierta: el sistema apaga los sensores al bloquear el
+        PostureFix ORI {APP_VERSION} · Vigila con la app abierta: el sistema apaga los sensores al bloquear el
         móvil.
       </Text>
     </Screen>

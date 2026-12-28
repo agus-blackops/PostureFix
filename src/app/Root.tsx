@@ -10,6 +10,7 @@ import { useReducedMotion } from '../components/motion';
 import { Background } from '../components/Surface';
 import { TabBar, type Tab } from '../components/TabBar';
 import { MOTION, rnSpring } from '../core/spring';
+import { lessonOfTheDay } from '../core/learn';
 import type { Routine } from '../core/stretches';
 import { CalibrationSheet } from '../screens/CalibrationSheet';
 import { LabsScreen } from '../screens/LabsScreen';
@@ -45,6 +46,10 @@ function Shell() {
   const [calibrating, setCalibrating] = useState(false);
   const [routine, setRoutine] = useState<Routine | null>(null);
   const [learning, setLearning] = useState(false);
+  const openLesson = () => {
+    monitor.markLessonRead();
+    setLearning(true);
+  };
   const { settings, engine } = monitor;
 
   useEffect(() => setUiHaptics(settings.uiHaptics), [settings.uiHaptics]);
@@ -56,7 +61,7 @@ function Shell() {
     { key: 'ajustes', label: 'Ajustes', icon: 'gear' },
   ];
 
-  const accent = monitor.running ? phaseColor(theme.colors, engine.phase, settings.controlMode && !settings.fairMode) : theme.colors.neutral;
+  const accent = monitor.running ? phaseColor(theme.colors, engine.phase, settings.controlMode && !settings.fairMode) : theme.colors.tint;
   const openCalibration = () => setCalibrating(true);
 
   return (
@@ -67,7 +72,7 @@ function Shell() {
       {monitor.ready ? (
         <>
           <TabPage active={tab === 'hoy'}>
-            <TodayScreen onCalibrate={openCalibration} onOpenProgress={() => setTab('progreso')} onOpenLearn={() => setLearning(true)} />
+            <TodayScreen onCalibrate={openCalibration} onLesson={openLesson} onStretch={setRoutine} />
           </TabPage>
           <TabPage active={tab === 'progreso'}>
             <ProgressScreen onOpenLabs={() => setTab('labs')} />
@@ -94,7 +99,7 @@ function Shell() {
         vibrationEnabled={settings.vibrationEnabled}
         onComplete={(done) => monitor.recordStretch(done.id)}
       />
-      <LearnSheet visible={learning} onClose={() => setLearning(false)} />
+      <LearnSheet visible={learning} lesson={lessonOfTheDay(Date.now())} onClose={() => setLearning(false)} />
       <AlertOverlay phase={engine.phase} countsSpoken={engine.countsSpoken} controlMode={settings.controlMode && !settings.fairMode} />
     </View>
   );

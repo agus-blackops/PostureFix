@@ -78,3 +78,22 @@ describe('migrateV1', () => {
     expect(migrateV1(null)).toEqual(DEFAULT_SETTINGS);
   });
 });
+
+describe('modo de calibración (ORI)', () => {
+  const frame = { up: { x: 0, y: 1, z: 0 }, forward: null };
+
+  it('en una instalación nueva es automático', () => {
+    expect(sanitize({}).calibrationMode).toBe('auto');
+  });
+
+  it('quien viene de la 2.x con algo calibrado sigue en manual y no pierde nada', () => {
+    const settings = sanitize({ profiles: { 'de-pie': { frame } } });
+    expect(settings.calibrationMode).toBe('manual');
+    expect(settings.profiles['de-pie'].frame).toEqual(frame);
+  });
+
+  it('respeta lo elegido aunque haya calibración guardada', () => {
+    expect(sanitize({ calibrationMode: 'auto', profiles: { sentado: { frame } } }).calibrationMode).toBe('auto');
+    expect(sanitize({ calibrationMode: 'raro' }).calibrationMode).toBe('auto');
+  });
+});

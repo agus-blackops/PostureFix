@@ -5,7 +5,7 @@ import type { ThemeMode } from '../core/settings';
 import { DARK, LIGHT, type Palette } from './palettes';
 
 /**
- * Tema de la 2.0. Los colores dependen del modo (claro u oscuro), así que no
+ * Tema de la app (desde la 2.0). Los colores dependen del modo (claro u oscuro), así que no
  * se importan como constantes: se piden con `useTheme()` y los estilos se
  * crean con `makeStyles`, que los recalcula una vez por tema.
  */
@@ -45,7 +45,7 @@ const make = (dark: boolean): Theme => {
       regular: { tint: `systemMaterial${suffix}` as BlurTint, intensity: dark ? 75 : 80, fallback: colors.glassFallback },
       thick: { tint: `systemThickMaterial${suffix}` as BlurTint, intensity: 90, fallback: colors.glassFallbackThick },
     },
-    glow: dark ? { base: 0.17, accent: 0.24 } : { base: 0.16, accent: 0.2 },
+    glow: dark ? { base: 0.2, accent: 0.26 } : { base: 0.13, accent: 0.16 },
   };
 };
 
@@ -128,7 +128,7 @@ export function phaseColor(colors: Palette, phase: string, controlMode: boolean)
       return colors.yellow;
     case 'scare':
     case 'countdown':
-      return controlMode ? colors.yellow : colors.tint;
+      return controlMode ? colors.yellow : colors.orange;
     case 'alarm':
       return controlMode ? colors.yellow : colors.red;
     default:
@@ -149,7 +149,7 @@ export function shadowFor(theme: Theme, kind: 'tiny' | 'soft' | 'button', color?
       };
     case 'soft':
       return {
-        shadowColor: theme.dark ? '#000000' : '#5A3A28',
+        shadowColor: theme.dark ? '#000000' : '#3A2A5A',
         shadowOpacity: theme.dark ? 0.28 : 0.1,
         shadowRadius: 18,
         shadowOffset: { width: 0, height: 8 },

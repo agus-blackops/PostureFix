@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { CheckBox, Segmented } from '../components/controls';
@@ -11,6 +11,7 @@ import {
   LEARN_DISCLAIMER,
   checklistResult,
   lessonsIn,
+  type Lesson,
   type LessonCategory,
 } from '../core/learn';
 import { loadChecklist, saveChecklist } from '../core/settings';
@@ -61,7 +62,7 @@ const useStyles = makeStyles((t) => ({
  * «Aprende» (2.2): consejos cortos por categorías y la lista de comprobación
  * del puesto. Es gratis: no depende de Labs.
  */
-export function LearnSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function LearnSheet({ visible, lesson, onClose }: { visible: boolean; /** La lección con la que se abre. */ lesson?: Lesson; onClose: () => void }) {
   const styles = useStyles();
   const { colors } = useTheme();
   const [mode, setMode] = useState<Mode>('consejos');
@@ -78,6 +79,17 @@ export function LearnSheet({ visible, onClose }: { visible: boolean; onClose: ()
       cancelled = true;
     };
   }, []);
+
+  // Cada vez que se abre, por la lección pedida.
+  const wasVisible = useRef(false);
+  useEffect(() => {
+    if (visible && !wasVisible.current && lesson) {
+      setMode('consejos');
+      setCategory(lesson.category);
+      setOpen(lesson.id);
+    }
+    wasVisible.current = visible;
+  }, [lesson, visible]);
 
   const toggle = (id: string, next: boolean) => {
     const updated = next ? [...new Set([...checked, id])] : checked.filter((each) => each !== id);

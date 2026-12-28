@@ -13,7 +13,7 @@ export interface Tab<T extends string> {
   key: T;
   label: string;
   icon: IconName;
-  /** Un punto naranja sobre el icono (p. ej. Labs con la prueba gratis). */
+  /** Un punto de color sobre el icono (p. ej. Labs con la prueba gratis). */
   badge?: boolean;
 }
 

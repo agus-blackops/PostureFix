@@ -11,7 +11,7 @@ import { MorphShape } from './indicators';
  * se vea desde lejos aunque el móvil esté en silencio.
  */
 const FLASH = {
-  countdown: { from: '#FF7A29', to: '#FFD9C2', text: '#1F0C02' },
+  countdown: { from: '#FF8A3D', to: '#FFD9C2', text: '#1F0C02' },
   alarm: { from: '#FF453A', to: '#FFE3E0', text: '#1A0503' },
 } as const;
 

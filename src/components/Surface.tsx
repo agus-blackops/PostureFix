@@ -3,6 +3,7 @@ import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Animated, Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { gradientStyle } from './Ori';
 import { continuous, makeStyles, radius, spacing, useTheme, withAlpha, type MaterialName } from '../theme';
 
 /**
@@ -108,14 +109,10 @@ export function Card({
   );
 }
 
-/** El degradado va por la propiedad nativa en iOS/Android y por CSS en la web. */
-const gradientStyle = (image: string): ViewStyle =>
-  (Platform.OS === 'web' ? { backgroundImage: image } : { experimental_backgroundImage: image }) as ViewStyle;
-
 /**
- * Fondo de la app: dos resplandores sobre el color de fondo del tema. El de
- * arriba es el naranja de la marca; el de abajo toma el color del estado y
- * cambia con un fundido cuando cambia `accent`.
+ * Fondo de la app: la aurora de ORI. Arriba, cian y violeta fijos; abajo, un
+ * resplandor que toma el color del estado y cambia con un fundido cuando
+ * cambia `accent`.
  */
 export function Background({ accent }: { accent: string }) {
   const theme = useTheme();
@@ -136,14 +133,14 @@ export function Background({ accent }: { accent: string }) {
 
   const glow = (color: string) =>
     `radial-gradient(circle at 90% 100%, ${withAlpha(color, theme.glow.accent)} 0%, ${withAlpha(color, 0)} 60%)`;
-  const base = `radial-gradient(circle at 0% 0%, ${withAlpha(theme.colors.tint, theme.glow.base)} 0%, ${withAlpha(
-    theme.colors.tint,
-    0
-  )} 55%)`;
+  const [, , violet, cyan] = theme.colors.aurora;
+  const corner = (at: string, color: string, opacity: number) =>
+    `radial-gradient(circle at ${at}, ${withAlpha(color, opacity)} 0%, ${withAlpha(color, 0)} 55%)`;
 
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.background]}>
-      <View style={[StyleSheet.absoluteFill, gradientStyle(base)]} />
+      <View style={[StyleSheet.absoluteFill, gradientStyle(corner('0% 0%', cyan, theme.glow.base * 0.7))]} />
+      <View style={[StyleSheet.absoluteFill, gradientStyle(corner('100% 25%', violet, theme.glow.base))]} />
       <View style={[StyleSheet.absoluteFill, gradientStyle(glow(shown.current.from))]} />
       <Animated.View style={[StyleSheet.absoluteFill, gradientStyle(glow(shown.current.to)), { opacity: fade }]} />
     </View>

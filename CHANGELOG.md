@@ -1,5 +1,36 @@
 # Cambios
 
+## 3.0.0-beta.1
+
+Primera beta de **PostureFix ORI**, que sale el 23 de enero de 2027. De momento ORI está en la
+app de móvil; la web y el escritorio funcionan como en la 2.2 y solo cambian de número e icono.
+Avisa igual que siempre: pitido, cuenta y alarma.
+
+**Calibración automática**
+
+- Se acabó calibrar antes de empezar: pulsas, guardas el móvil y te sientas recto. La app espera a
+  que el móvil salga de la mano, exige unos segundos de quietud y aprende tu postura.
+- Si el móvil cambia de sitio a mitad de sesión, se calla y aprende otra vez, en vez de pedirte
+  que recalibres.
+- Aprende la postura que tengas en ese momento: por eso pide sentarse recto y no se corrige sola
+  después (acabaría dando por buena la mala postura).
+- La calibración manual sigue en Ajustes. Quien ya tenía un perfil calibrado sigue en manual y no
+  pierde nada. La manual en dos pasos es la única que distingue echarse hacia atrás.
+
+**Plan diario**
+
+- En Hoy, tres o cuatro cosas concretas: el objetivo, una sesión con una meta un 10 % mejor que tu
+  última semana, una rutina (de espalda o cuello si te has encorvado bastante) y la lección del día.
+- Sustituye a las tarjetas sueltas del objetivo y del consejo. La rutina depende de Labs; el resto
+  es gratis.
+
+**Interfaz aurora**
+
+- Paletas nuevas, clara y oscura, con el contraste de los textos comprobado por tests. El naranja
+  queda para lo que siempre significó: «enderézate».
+- Logo e icono nuevos. En la pantalla de Hoy el logo está vivo: su espalda se curva con la tuya.
+- El modo feria pasa a llamarse **modo demostración** y va al final de Ajustes.
+
 ## 2.2.0
 
 La actualización grande de contenido, mejoras técnicas y compatibilidad. Lo que se mide y la

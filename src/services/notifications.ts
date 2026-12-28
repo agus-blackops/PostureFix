@@ -27,7 +27,7 @@ export async function prepareNotifications(): Promise<boolean> {
         name: 'Alertas de postura',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 600, 250, 600],
-        lightColor: '#FF7A29',
+        lightColor: '#FF4D94',
         bypassDnd: true,
         lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
         sound: null, // el tono lo pone la app, no el sistema
@@ -76,7 +76,7 @@ export async function sendReminder(title: string, body: string, enabled: boolean
   if (!enabled) return;
   try {
     await Notifications.scheduleNotificationAsync({
-      content: { title, body, sound: false, color: '#FF7A29' },
+      content: { title, body, sound: false, color: '#FF4D94' },
       trigger: Platform.OS === 'android' ? { channelId: CHANNEL_ID } : null,
     });
   } catch {

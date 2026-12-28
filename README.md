@@ -20,6 +20,9 @@ una sección **Aprende** con consejos y la lista de comprobación del puesto, re
 más insignias, dos perfiles nuevos (**Estudiando** y **Jugando**), la versión web instalable y
 con modo sin conexión, una app de escritorio para macOS y varios endurecimientos de seguridad.
 
+**PostureFix ORI (3.0)**, en beta, sale el 23 de enero de 2027: la app de móvil aprende sola tu
+postura recta al empezar, propone un plan para cada día y estrena la interfaz aurora.
+
 ## Cómo funciona
 
 ### Detección
@@ -369,7 +372,7 @@ sonidos y los iconos que se versionan en `assets/`:
 
 ## Versiones
 
-`CHANGELOG.md` lleva la cuenta de lo que cambia en cada versión. La actual es la **2.2.0**.
+`CHANGELOG.md` lleva la cuenta de lo que cambia en cada versión. La última estable es la **2.2.0**; en desarrollo, la **3.0.0** (ORI).
 
 ## Panel para la feria
 
@@ -391,6 +394,9 @@ src/theme/                   tema claro y oscuro: colores, materiales, esquinas 
 src/core/postureEngine.ts    máquina de estados pura de la alerta (con tests)
 src/core/motion.ts           gravedad fusionada o del acelerómetro, y si te mueves (con tests)
 src/core/bodyFrame.ts        ejes del cuerpo de la calibración en dos pasos (con tests)
+src/core/autoCalibration.ts  ORI: aprende sola la postura recta (con tests)
+src/core/dailyPlan.ts        ORI: el plan de cada día (con tests)
+src/core/oriMark.ts          ORI: el logo cuya espalda se curva (con tests)
 src/core/calibration.ts      mediana, dispersión y ventana más quieta (con tests)
 src/core/orientation.ts      trigonometría de los vectores (con tests)
 src/core/oneEuro.ts          filtro adaptativo «one euro» (con tests)
